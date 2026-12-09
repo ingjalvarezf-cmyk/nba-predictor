@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablero NBA predictivo</title>
+<meta name="claude:search" content="Tablero de predicciones de la NBA con consenso de modelos estadísticos y lógica difusa. Muestra los pronósticos más confiables del día, comparación de modelos por partido, desempeño y calibración, y un módulo de reto escalera con momio objetivo 1.30. Estilo marcador de arena oscuro con acentos naranja.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: mesa de análisis deportivo, sobria y precisa, como el marcador de una arena.
+   IDEA: el tablero se comporta como el scoreboard y la hoja de apuntes del analista.
+   PICTURE: tira de probabilidades del día (modelo vs. momio) junto al paso de escalera.
+   COLOUR and TYPE: fondo arena nocturna, tinta marfil, naranja balón como acento, azul duela como apoyo; Barlow Condensed + Inter.
+   LAYOUT: barra superior, primer pantallazo con paso sugerido + gráfica, pestañas por módulo. */
+:root{color-scheme:dark;--bg:#0f1420;--panel:#171e2e;--line:#26304a;--ink:#f3efe8;--mute:#9aa3b8;--acc:#ff7a1a;--sup:#5b8cff;--bad:#e5677a}
+:root[data-theme=light]{color-scheme:light;--bg:#f6f3ee;--panel:#fff;--line:#e2dccf;--ink:#151a26;--mute:#5d6577;--acc:#d9580a;--sup:#2f5fd0;--bad:#b8334a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+.muted{color:var(--mute)}.small{font-size:13px}
+button,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px}
+button{cursor:pointer;font-weight:600}button.pri{background:var(--acc);border-color:var(--acc);color:#140d05}
+:focus-visible{outline:2px solid var(--sup);outline-offset:2px}
+table{width:100%;border-collapse:collapse}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:500}
+td.r,th.r{text-align:right;white-space:nowrap}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:var(--panel)}
+.top .band{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;width:100%;padding-block:14px}
+.brand{display:flex;gap:10px;align-items:center}.ball{width:28px;height:28px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#demo{display:none;background:var(--acc);color:#140d05;font-size:13px;padding:6px max(4vw,16px);font-weight:600}
+</style>
+<div id="demo">Vista de demostración: equipos reales con partidos, momios, lesiones y noticias SIMULADOS. Los datos reales aparecen al correr el sistema en tu servidor.</div>
+<header class="top"><div class="band">
+  <div class="brand"><svg class="ball" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="var(--acc)"/><path d="M2 16h28M16 2v28M6 6c6 5 6 15 0 20M26 6c-6 5-6 15 0 20" stroke="#140d05" stroke-width="1.6" fill="none"/></svg>
+  <div><h1 style="font-size:26px">Tablero NBA predictivo</h1><div class="small muted" id="status">Cargando…</div></div></div>
+  <div class="ctl"><label class="small muted" for="date">Fecha</label><input type="date" id="date"><button id="refresh">Actualizar datos</button></div>
+</div></header>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:stretch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.step .price{font-size:clamp(56px,8vw,88px);color:var(--acc)}
+.leg{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpi .num{font-size:30px}.kpi .small{display:block}
+.skip{font-size:30px;font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;color:var(--bad)}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band hero">
+  <div class="card step" id="stepcard"><h2 style="font-size:20px" class="muted">Paso de escalera sugerido · objetivo 1.30</h2><div id="stepbody" class="muted">Calculando…</div></div>
+  <div class="card"><h2 style="font-size:20px">Probabilidad del modelo frente a la del momio</h2>
+    <div class="small muted">Las 10 selecciones más confiables del día. Barra naranja: probabilidad calibrada del consenso; marca azul: probabilidad implícita del momio. Si la naranja supera la marca, hay valor.</div>
+    <div class="fig" id="stripfig"><svg id="strip"></svg></div></div>
+</section>
+
+<style>
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .band{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
+nav.tabs a{flex:none;color:var(--mute);text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:600;min-height:44px}
+nav.tabs a.on{color:var(--ink);background:var(--panel)}
+.view{display:none}.view.on{display:block}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.g{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:2px 6px;font-weight:700;font-size:13px;background:var(--line)}
+.g.Ap,.g.A{background:var(--acc);color:#140d05}.g.B{background:var(--sup);color:#fff}
+.pos{color:var(--acc)}.neg{color:var(--bad)}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.mbar{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.mbar i{display:block;height:10px;border-radius:5px;background:var(--sup)}.mbar i.c{background:var(--acc)}
+.track{background:var(--line);border-radius:5px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+</style>
+<nav class="tabs"><div class="band" id="tabs">
+  <a href="#picks">Mejores pronósticos</a><a href="#partidos">Partidos</a><a href="#escalera">Reto escalera</a><a href="#modelos">Modelos y calibración</a><a href="#noticias">Noticias y lesiones</a>
+</div></nav>
+
+<main>
+<section class="band view" id="v-picks">
+  <div class="filters">
+    <select id="fm"><option value="">Todos los mercados</option><option value="h2h">Ganador</option><option value="spreads">Hándicap</option><option value="alternate_spreads">Hándicap alternativo</option><option value="totals">Altas/bajas</option><option value="player_">Props de jugadores</option></select>
+    <label class="small">Confianza mínima <input type="range" id="fc" min="0" max="90" step="5" value="0"> <b id="fcv">0</b></label>
+    <label class="small"><input type="checkbox" id="fe" style="min-height:auto"> Solo con valor positivo</label>
+    <input type="search" id="fq" placeholder="Buscar equipo o jugador">
+  </div>
+  <div class="scroll"><table class="stack" id="picktable"><thead><tr><th>Selección</th><th>Mercado</th><th class="r">Momio</th><th class="r">Prob. calibrada</th><th class="r">Conservadora</th><th class="r">Acuerdo</th><th class="r">Valor</th><th class="r">Confianza</th><th>Nota</th></tr></thead><tbody></tbody></table></div>
+  <p class="small muted" id="pickempty"></p>
+</section>
+
+<section class="band view" id="v-partidos"><div class="games" id="games"></div></section>
+
+<style>.lgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}@media(max-width:860px){.lgrid{grid-template-columns:minmax(0,1fr)}}.alt{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}</style>
+<section class="band view" id="v-escalera">
+  <div class="lgrid">
+    <div class="card"><h2 style="font-size:26px">Estado del reto</h2><div id="lstate"></div>
+      <form id="lstart" class="filters" style="margin-top:14px"><input type="number" id="lstake" min="1" step="1" value="100" aria-label="Inversión inicial"><input type="number" id="lgoal" min="1" max="30" value="10" aria-label="Pasos meta"><button class="pri">Iniciar nuevo reto</button></form>
+      <div class="small muted">Inversión inicial y número de pasos meta. Cada paso reinvierte todo el saldo.</div><div id="lmsg" class="small"></div></div>
+    <div class="card"><h2 style="font-size:26px">Supervivencia esperada</h2><div class="small muted" id="survnote"></div>
+      <div class="scroll"><table id="surv"><thead><tr><th>Pasos</th><th class="r">Prob. de llegar</th><th class="r">Saldo si llega</th></tr></thead><tbody></tbody></table></div></div>
+  </div>
+  <h2 style="font-size:26px;margin-top:24px">Opciones del día</h2><div class="small muted" id="lrules"></div>
+  <div class="lgrid" style="margin-top:12px"><div><h3 style="font-size:22px">Selecciones simples</h3><div id="lsingles"></div></div>
+  <div><h3 style="font-size:22px">Combinadas de 2 selecciones</h3><div class="small muted">Partidos distintos; la probabilidad conjunta es el producto de ambas.</div><div id="lcombos"></div></div></div>
+  <div id="lcombos3"></div>
+</section>
+
+<section class="band view" id="v-modelos">
+  <div class="lgrid">
+    <div class="card"><h2 style="font-size:26px">Curva de confiabilidad</h2><div class="small muted">Backtest walk-forward: cuando el consenso dice X %, ¿cuánto acierta realmente? La diagonal es la calibración perfecta.</div><div class="fig" id="relfig"><svg id="rel"></svg></div></div>
+    <div class="card"><h2 style="font-size:26px">Desempeño por modelo</h2><div class="small muted">Brier: menor es mejor (0.25 = lanzar una moneda). El motor de consenso da más peso a los modelos con menor Brier en cada mercado.</div>
+      <div class="scroll"><table id="perf"><thead><tr><th>Modelo</th><th>Mercado</th><th class="r">Muestras</th><th class="r">Brier</th><th class="r">Log-loss</th></tr></thead><tbody></tbody></table></div>
+      <div id="btsum" class="small muted" style="margin-top:10px"></div></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h2 style="font-size:26px">Historial de aciertos por calificación</h2><div class="scroll"><table id="rec"><thead><tr><th>Calificación</th><th>Mercado</th><th class="r">Ganadas</th><th class="r">Perdidas</th><th class="r">% acierto</th></tr></thead><tbody></tbody></table></div><p class="small muted" id="recempty"></p></div>
+</section>
+
+<section class="band view" id="v-noticias"><div class="lgrid">
+  <div class="card"><h2 style="font-size:26px">Reporte de lesiones</h2><div class="scroll"><table class="stack" id="inj"><thead><tr><th>Equipo</th><th>Jugador</th><th>Estado</th><th>Detalle</th></tr></thead><tbody></tbody></table></div></div>
+  <div class="card"><h2 style="font-size:26px">Noticias</h2><div id="news"></div></div>
+</div></section>
+</main>
+
+<style>footer{border-top:1px solid var(--line)}</style>
+<footer class="band small muted">Las probabilidades son estimaciones, no certezas: ningún modelo garantiza resultados. Apuesta solo lo que puedas perder y verifica que la actividad sea legal donde vives.</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=v=>v==null?'—':(v*100).toFixed(1)+' %';
+const MK={h2h:'Ganador',spreads:'Hándicap',alternate_spreads:'Hándicap alternativo',totals:'Altas/bajas',player_points:'Puntos jugador',player_rebounds:'Rebotes jugador',player_assists:'Asistencias jugador',player_threes:'Triples jugador'};
+const MN={elo:'Elo',ratings:'Ratings O/D',efficiency:'Eficiencia',fuzzy:'Difuso',market:'Mercado',player:'Proyección jugador',consensus:'Consenso'};
+const DEMO=window.SNAPSHOT||null;
+const PUB=window.PUBLIC_MODE?window.SNAPSHOTS:null;
+let S=null;
+const localToday=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const label=p=>p.market==='h2h'?`${p.selection} gana`:(p.market==='spreads'||p.market==='alternate_spreads')?`${p.selection} ${p.line>0?'+':''}${p.line}`:p.market==='totals'?`${p.selection==='Over'?'Más':'Menos'} de ${p.line} · ${p.away} @ ${p.home}`:`${p.player} ${p.selection==='Over'?'más':'menos'} de ${p.line}`;
+const gcls=g=>g==='A+'?'Ap':g;
+const time=t=>{try{return new Date(t).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}catch(e){return ''}};
+
+async function load(){
+  const d=$('#date').value||localToday();
+  if(PUB){S=PUB[d]||PUB[window.TODAY]||Object.values(PUB)[0];if(!PUB[d])$('#date').value=S.date;
+    const b=$('#demo');b.style.display='block';b.style.background='var(--sup)';b.style.color='#fff';
+    b.textContent=`Se actualiza solo cada 2 horas · última actualización ${new Date(window.GENERATED_AT+'Z').toLocaleString('es-MX')} · días disponibles: ${Object.keys(PUB).sort().join(', ')}. La escalera la juega el sistema automáticamente.`;
+    $('#refresh').style.display='none';$('#lstart').style.display='none';}
+  else if(DEMO){S=DEMO;$('#demo').style.display='block';$('#refresh').disabled=true;}
+  else{try{const r=await fetch(`/api/snapshot?date=${d}`);S=await r.json();}catch(e){$('#status').textContent='No se pudo conectar con la API.';return}}
+  if(!DEMO&&!S.games.length&&S.next_date&&!window._jumped&&(!PUB||PUB[S.next_date])){window._jumped=true;$('#date').value=S.next_date;return load();}
+  const lp=S.meta?.last_predict;
+  $('#status').textContent=`${window._jumped&&S.date!==localToday()?'Hoy no hay partidos; mostrando el próximo día. ':''}${S.games.length} partidos el ${S.date} · última predicción ${lp?.at?new Date(lp.at+'Z').toLocaleString('es-MX'):'—'}${S.meta?.odds_quota?.remaining?` · créditos de momios restantes ${S.meta.odds_quota.remaining}`:''}`;
+  renderStep();drawStrip();renderPicks();renderGames();renderLadder();renderModels();renderNews();
+}
+
+function legHTML(l){return `<div class="leg"><div><b>${esc(l.label)}</b><div class="small muted">${esc(MK[l.market]||l.market)} · confianza ${esc(l.confidence)} · ${esc(time(l.start_time))}</div></div><div class="r num" style="font-size:24px">${esc(l.price.toFixed(2))}</div></div>`}
+function renderStep(){
+  const s=S.ladder.suggest, b=s.best;
+  if(!b){const n=s.alternatives[0];$('#stepbody').innerHTML=`<p class="skip">Saltar el día</p><p class="muted">${esc(s.skip_reason)}</p>${n?`<p class="small muted" style="margin-top:16px">Opción más cercana, descartada: momio ${esc(n.price.toFixed(2))}, prob. conservadora ${pct(n.conservative)}, valor ${(n.ev*100).toFixed(1)} %, confianza mínima ${esc(n.min_conf)}.</p>${n.legs.map(legHTML).join('')}`:''}`;return}
+  $('#stepbody').innerHTML=`<div class="price num">${esc(b.price.toFixed(2))}</div>
+  <div class="kpis"><div class="kpi"><span class="num">${pct(b.prob)}</span><span class="small muted">prob. calibrada</span></div>
+  <div class="kpi"><span class="num">${pct(b.conservative)}</span><span class="small muted">prob. conservadora</span></div>
+  <div class="kpi"><span class="num ${b.ev>=0?'pos':'neg'}">${(b.ev*100).toFixed(1)} %</span><span class="small muted">valor esperado</span></div></div>
+  ${b.legs.map(legHTML).join('')}`;
+}
+
+const svgEl=(id)=>document.getElementById(id);
+function drawStrip(){
+  const s=svgEl('strip'),W=s.clientWidth,H=s.clientHeight;
+  const top=(S.top||[]).slice(0,10);
+  if(!top.length){s.innerHTML=`<text x="12" y="30" fill="var(--mute)" font-size="14">Sin selecciones con momio para este día.</text>`;return}
+  const narrow=W<520, lw=narrow?Math.min(150,W*.42):230, rh=(H-24)/top.length, x0=lw+8, x1=W-48;
+  const X=v=>x0+(x1-x0)*(v-.3)/.7;
+  let g=''; [.5,.7,.9].forEach(v=>{g+=`<line x1="${X(v)}" x2="${X(v)}" y1="0" y2="${H-20}" stroke="var(--line)"/><text x="${X(v)}" y="${H-4}" fill="var(--mute)" font-size="12" text-anchor="middle">${v*100}%</text>`});
+  top.forEach((p,i)=>{const y=i*rh+rh/2-4, imp=1/p.price; let t=label(p); const max=narrow?18:32; if(t.length>max)t=t.slice(0,max-1)+'…';
+    g+=`<text x="0" y="${y+9}" fill="var(--ink)" font-size="13">${esc(t)}</text>
+    <rect x="${x0}" y="${y}" width="${Math.max(2,X(Math.max(.3,p.calibrated))-x0)}" height="12" rx="6" fill="var(--acc)"/>
+    <rect x="${X(Math.max(.3,imp))-1.5}" y="${y-4}" width="3" height="20" fill="var(--sup)"/>
+    <text x="${x1+6}" y="${y+10}" fill="var(--mute)" font-size="12">${(p.calibrated*100).toFixed(0)}%</text>`});
+  s.innerHTML=g;
+}
+new ResizeObserver(()=>S&&drawStrip()).observe(svgEl('strip'));
+
+function renderPicks(){
+  const m=$('#fm').value,c=+$('#fc').value,e=$('#fe').checked,q=$('#fq').value.toLowerCase();
+  $('#fcv').textContent=c;
+  const all=S.games.flatMap(g=>g.predictions.map(p=>({...p,home:g.home,away:g.away})));
+  const rows=all.filter(p=>(!m||p.market.startsWith(m))&&p.confidence>=c&&(!e||(p.edge??-1)>0)&&(!q||(label(p)+' '+p.home+' '+p.away).toLowerCase().includes(q)))
+    .sort((a,b)=>b.confidence-a.confidence||(b.edge??-9)-(a.edge??-9)).slice(0,200);
+  $('#picktable tbody').innerHTML=rows.map(p=>`<tr><td><b>${esc(label(p))}</b><div class="small muted">${esc(p.away)} @ ${esc(p.home)}</div></td><td>${esc(MK[p.market]||p.market)}</td>
+  <td class="r">${p.price?esc(p.price.toFixed(2)):'—'}</td><td class="r">${pct(p.calibrated)}</td><td class="r">${pct(p.conservative)}</td><td class="r">${pct(p.agreement)}</td>
+  <td class="r ${p.edge>0?'pos':'neg'}">${p.edge==null?'—':(p.edge*100).toFixed(1)+' %'}</td><td class="r">${esc(p.confidence)}</td><td><span class="g ${gcls(p.grade)}">${esc(p.grade)}</span></td></tr>`).join('');
+  $('#pickempty').textContent=rows.length?'':'No hay pronósticos con esos filtros.';
+}
+['#fm','#fc','#fe','#fq'].forEach(s=>$(s).addEventListener('input',renderPicks));
+
+function renderGames(){
+  $('#games').innerHTML=S.games.map(g=>{
+    const c=g.context||{}, hp=g.predictions.find(p=>p.market==='h2h'&&p.selection===g.home);
+    const bars=hp?Object.entries(hp.model_probs).map(([k,v])=>`<div class="mbar"><span>${esc(MN[k]||k)}</span><span class="track"><i style="width:${(v*100).toFixed(1)}%"></i></span><span class="r">${(v*100).toFixed(0)}%</span></div>`).join('')+`<div class="mbar"><b>Consenso</b><span class="track"><i class="c" style="width:${(hp.calibrated*100).toFixed(1)}%"></i></span><b class="r">${(hp.calibrated*100).toFixed(0)}%</b></div>`:'<p class="small muted">Sin predicción (partido iniciado o sin historial suficiente).</p>';
+    const inj=[...(c.inj_list_home||[]).map(x=>({...x,t:g.home})),...(c.inj_list_away||[]).map(x=>({...x,t:g.away}))];
+    const mg=c.margins||{}, tt=c.totals||{};
+    const score=g.status!=='pre'?`<span class="num" style="font-size:22px">${esc(g.away_score)} – ${esc(g.home_score)}</span>`:`<span class="small muted">${esc(time(g.start_time))}</span>`;
+    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px"><h3 style="font-size:24px">${esc(g.away)} <span class="muted">@</span> ${esc(g.home)}</h3>${score}</div>
+    <div class="small muted" style="margin:6px 0 10px">Prob. de victoria de ${esc(g.home)} según cada modelo</div>${bars}
+    <details><summary class="small">Margen y total proyectados, descanso, lesiones y reglas difusas</summary>
+    <div class="small"><p>Margen local: ${Object.entries(mg).map(([k,v])=>`${esc(MN[k]||k)} ${v==null?'—':(v>0?'+':'')+esc(v)}`).join(' · ')}<br>Total: ${Object.entries(tt).filter(([,v])=>v).map(([k,v])=>`${esc(MN[k]||k)} ${esc(v)}`).join(' · ')||'—'}</p>
+    <p>Descanso: local ${esc(c.rest_home??'—')} días, visita ${esc(c.rest_away??'—')} días · Forma (margen últimos 10): ${esc((c.form_home??0).toFixed?.(1))} vs ${esc((c.form_away??0).toFixed?.(1))}</p>
+    <p>Lesiones relevantes: ${inj.length?inj.map(x=>`${esc(x.player)} (${esc(x.t)}, ${esc(x.status)}, −${esc(x.impact)} pts)`).join('; '):'ninguna con impacto estimado'}</p>
+    <p>Ventaja difusa: ${esc((c.fuzzy_adv??0).toFixed?.(2))} (−1 visita fuerte, +1 local fuerte)</p></div></details></article>`}).join('')||'<p class="muted">No hay partidos programados en esta fecha.</p>';
+}
+
+async function post(url,body){
+  if(PUB)return null;
+  if(DEMO){$('#lmsg').textContent='En la vista de demostración el reto no se guarda; funciona al correr el sistema.';return null}
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const j=await r.json(); if(!r.ok){$('#lmsg').textContent=j.detail||'Error';return null} await load(); return j;
+}
+function renderLadder(){
+  const st=S.ladder.state, a=st.active, sg=S.ladder.suggest;
+  $('#lstate').innerHTML=a?`<div class="kpis"><div class="kpi"><span class="num">${esc(a.step)} / ${esc(a.goal_steps)}</span><span class="small muted">pasos superados</span></div><div class="kpi"><span class="num">$${esc(a.bank.toFixed(2))}</span><span class="small muted">saldo actual</span></div><div class="kpi"><span class="num">$${esc(a.stake.toFixed(2))}</span><span class="small muted">inversión inicial</span></div></div>
+   ${(st.steps||[]).map(s=>`<div class="leg"><span>Paso ${esc(s.step)} · ${esc(s.date)} · ${s.legs.map(l=>esc(l.label)).join(' + ')}</span><b>${esc(s.price)} ${s.result==='win'?'✓':s.result==='loss'?'✗':'· pendiente'}</b></div>`).join('')}
+   ${PUB?'':'<button id="cash" style="margin-top:10px">Retirarme con el saldo actual</button>'}`:`<p class="muted">No hay reto activo${st.last?` (último: ${esc(st.last.status)}, ${esc(st.last.step)} pasos)`:''}.</p>`;
+  $('#cash')?.addEventListener('click',()=>post('/api/ladder/cashout'));
+  const r=sg.rules; $('#lrules').textContent=`Reglas: momio total entre ${r.min_price} y ${r.max_price}; prob. conservadora del paso ≥ ${(r.min_prob*100).toFixed(0)} %; valor esperado ≥ 0; confianza ≥ ${r.min_conf} en simples y ≥ ${r.leg_min_conf} en cada selección de una combinada; hasta ${r.max_legs} selecciones de partidos distintos. Las líneas alternativas aparecen como "Hándicap alternativo".`;
+  const all=[];
+  const card=o=>{all.push(o);const i=all.length-1;return `<div class="alt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${o.qualifies?'<span class="pos">Cumple las reglas</span>':'No cumple'} · momio ${esc(o.price.toFixed(2))} · prob. ${pct(o.prob)} · conservadora ${pct(o.conservative)} · valor ${(o.ev*100).toFixed(1)} %</b>${o.qualifies&&a&&!PUB?`<button class="pri" data-i="${i}">Registrar como paso</button>`:''}</div>${o.why&&o.why.length?`<div class="small neg">${o.why.map(esc).join(' · ')}</div>`:''}${o.legs.map(legHTML).join('')}</div>`};
+  $('#lsingles').innerHTML=(sg.singles||[]).map(card).join('')||'<p class="small muted">No hay selecciones simples cerca de 1.30 con momio disponible.</p>';
+  $('#lcombos').innerHTML=(sg.combos2||[]).map(card).join('')||`<p class="small muted">No hay combinadas de 2 en rango: se necesitan favoritos de momio 1.08-1.20 con prob. conservadora de al menos ${(r.leg_min_prob*100-4).toFixed(0)} % en partidos distintos (${esc(sg.leg_pool??0)} selecciones aptas hoy).</p>`;
+  $('#lcombos3').innerHTML=(sg.combos3||[]).length?`<h3 style="font-size:22px;margin-top:16px">Combinadas de 3 selecciones</h3>${sg.combos3.map(card).join('')}`:'';
+  document.querySelectorAll('#v-escalera button[data-i]').forEach(b=>b.addEventListener('click',()=>post('/api/ladder/place',{date:S.date,legs:all[+b.dataset.i].legs})));
+  const p=sg.best?sg.best.conservative:.8; $('#survnote').textContent=`Con una probabilidad por paso de ${pct(p)} (la del paso sugerido, o 80 % de referencia). Inversión de referencia: $100.`;
+  $('#surv tbody').innerHTML=S.ladder.survival.filter(x=>[1,2,3,4,5,6,8,10,12].includes(x.steps)).map(x=>`<tr><td>${x.steps}</td><td class="r">${pct(x.survival)}</td><td class="r">$${x.bank.toFixed(2)}</td></tr>`).join('');
+}
+$('#lstart').addEventListener('submit',e=>{e.preventDefault();post('/api/ladder/start',{stake:+$('#lstake').value,goal_steps:+$('#lgoal').value})});
+
+function drawRel(){
+  const s=svgEl('rel'),W=s.clientWidth,H=s.clientHeight,rel=S.backtest?.reliability||[];
+  if(!rel.length){s.innerHTML=`<text x="12" y="30" fill="var(--mute)" font-size="14">Ejecuta el backtest para ver la curva.</text>`;return}
+  const m=36,X=v=>m+(W-m-12)*(v-.5)/.5,Y=v=>H-m-(H-m-12)*(v-.5)/.5;
+  let g=`<line x1="${X(.5)}" y1="${Y(.5)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--line)" stroke-dasharray="4 4"/>`;
+  [.5,.6,.7,.8,.9,1].forEach(v=>{g+=`<text x="${X(v)}" y="${H-12}" font-size="12" fill="var(--mute)" text-anchor="middle">${v*100}%</text><text x="${m-6}" y="${Y(v)+4}" font-size="12" fill="var(--mute)" text-anchor="end">${v*100}%</text>`});
+  const pts=rel.map(r=>[X(Math.min(1,Math.max(.5,r.predicted))),Y(Math.min(1,Math.max(.5,r.observed))),r]);
+  g+=`<polyline points="${pts.map(p=>p[0]+','+p[1]).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>`;
+  pts.forEach(([x,y,r])=>{g+=`<circle cx="${x}" cy="${y}" r="${Math.max(4,Math.min(11,Math.sqrt(r.n)))}" fill="var(--acc)" opacity=".85"><title>${esc(r.bin)}: ${esc(r.n)} partidos, acierto ${(r.observed*100).toFixed(1)}%</title></circle>`});
+  s.innerHTML=g;
+}
+new ResizeObserver(()=>S&&drawRel()).observe(svgEl('rel'));
+function renderModels(){
+  drawRel();
+  $('#perf tbody').innerHTML=(S.perf||[]).map(p=>`<tr><td>${esc(MN[p.model]||p.model)}</td><td>${esc(MK[p.market]||p.market)}</td><td class="r">${esc(p.n)}</td><td class="r">${p.brier.toFixed(4)}</td><td class="r">${p.logloss.toFixed(4)}</td></tr>`).join('');
+  const b=S.backtest; $('#btsum').textContent=b&&b.consensus?`Backtest de ${b.n} partidos (${b.from} a ${b.to}): consenso con Brier ${b.consensus.brier} y ${(b.consensus.accuracy*100).toFixed(1)} % de acierto en ganador. Error medio del margen: ${b.margin_mae.ratings} pts; del total: ${b.total_mae.ratings} pts.`:'';
+  $('#rec tbody').innerHTML=(S.record||[]).map(r=>`<tr><td><span class="g ${gcls(r.grade)}">${esc(r.grade)}</span></td><td>${esc(MK[r.market]||r.market)}</td><td class="r">${esc(r.w)}</td><td class="r">${esc(r.l)}</td><td class="r">${pct(r.w/(r.w+r.l))}</td></tr>`).join('');
+  $('#recempty').textContent=(S.record||[]).length?'':'Aún no hay pronósticos liquidados. Se llenará solo conforme terminen los partidos.';
+}
+function renderNews(){
+  $('#inj tbody').innerHTML=(S.injuries||[]).map(i=>`<tr><td>${esc(i.team)}</td><td>${esc(i.player)}</td><td>${esc(i.status)}</td><td class="small">${esc(i.detail)}</td></tr>`).join('');
+  $('#news').innerHTML=(S.news||[]).map(n=>`<div class="leg" style="display:block"><b>${/^https:\/\//.test(n.link||'')?`<a href="${esc(n.link)}" style="color:var(--ink)">${esc(n.headline)}</a>`:esc(n.headline)}</b><div class="small muted">${esc(n.teams)} · ${esc((n.published||'').slice(0,10))}</div><div class="small">${esc(n.description)}</div></div>`).join('')||'<p class="muted">Sin noticias.</p>';
+}
+
+function route(){const h=(location.hash||'#picks').slice(1);document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+h));document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));if(!document.querySelector('.view.on'))$('#v-picks').classList.add('on');if(S){drawRel()}}
+addEventListener('hashchange',route);
+$('#date').value=DEMO?DEMO.date:(PUB?window.TODAY:localToday());
+$('#date').addEventListener('change',()=>{window._jumped=true;load()});
+$('#refresh').addEventListener('click',async()=>{$('#status').textContent='Recolectando datos y recalculando…';try{await fetch('/api/refresh',{method:'POST'})}catch(e){} load()});
+route();load();
+}
+</script>
+</body>
+</html>

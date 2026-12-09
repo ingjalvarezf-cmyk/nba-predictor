@@ -1,0 +1,7 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+apscheduler>=3.10
+requests>=2.31
+numpy>=1.26
+pandas>=2.1
+pydantic>=2
