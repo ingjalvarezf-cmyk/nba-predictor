@@ -1,0 +1,80 @@
+name: Actualizar predicciones
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: actualizar
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      TIMEZONE: America/Mexico_City
+      ODDS_REGIONS: us
+      ODDS_REFRESH_HOURS: "6"
+      AUTO_LADDER: "true"
+      DB_PATH: data/nba.db
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Recuperar la base de datos (rama 'datos')
+        run: |
+          mkdir -p data
+          if git fetch --depth 1 origin datos 2>/dev/null; then
+            git show FETCH_HEAD:nba.db > data/nba.db
+            echo "Base recuperada: $(du -h data/nba.db | cut -f1)"
+          else
+            echo "Primera ejecución: se descargará el histórico"
+          fi
+
+      - name: Histórico inicial (solo la primera vez, ~40 min)
+        run: python manage.py bootstrap
+
+      - name: Recolectar, liquidar y predecir
+        run: python manage.py cycle --auto
+
+      - name: Recalibrar (una vez al día, madrugada en México)
+        run: |
+          if [ "$(date -u +%H)" = "10" ]; then python manage.py backtest > /dev/null; echo "recalibrado"; fi
+
+      - name: Generar sitio
+        run: python manage.py export site
+
+      - name: Guardar la base de datos (rama 'datos', sin acumular historial)
+        run: |
+          python -c "import sqlite3;c=sqlite3.connect('data/nba.db');c.execute('PRAGMA wal_checkpoint(TRUNCATE)');c.execute('PRAGMA journal_mode=DELETE');c.close()"
+          rm -rf /tmp/datos && mkdir /tmp/datos && cp data/nba.db /tmp/datos/ && cd /tmp/datos
+          git init -q && git checkout -q -b datos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nba.db && git commit -qm "datos $(date -u +%Y-%m-%dT%H:%M)"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" datos
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
