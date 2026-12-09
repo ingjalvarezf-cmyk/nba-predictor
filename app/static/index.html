@@ -3,25 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tablero NBA predictivo</title>
-<meta name="claude:search" content="Tablero de predicciones de la NBA con consenso de modelos estadísticos y lógica difusa. Muestra los pronósticos más confiables del día, comparación de modelos por partido, desempeño y calibración, y un módulo de reto escalera con momio objetivo 1.30. Estilo marcador de arena oscuro con acentos naranja.">
+<title>ATHENA NBA</title>
+<meta name="claude:search" content="ATHENA NBA: tablero de predicciones de la NBA con consenso de modelos estadísticos y lógica difusa. Muestra los pronósticos más confiables del día, comparación de modelos por partido, desempeño y calibración, y un módulo de reto escalera con momio objetivo 1.30. Estilo duela de basquetbol en tonos madera, con insignias de equipos y leyenda de calificaciones.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: mesa de análisis deportivo, sobria y precisa, como el marcador de una arena.
-   IDEA: el tablero se comporta como el scoreboard y la hoja de apuntes del analista.
+/* VOICE: mesa de análisis deportivo, cálida y precisa.
+   IDEA: el tablero es una duela de basquetbol: tablones de maple, marcador de nogal, líneas de cancha.
    PICTURE: tira de probabilidades del día (modelo vs. momio) junto al paso de escalera.
-   COLOUR and TYPE: fondo arena nocturna, tinta marfil, naranja balón como acento, azul duela como apoyo; Barlow Condensed + Inter.
-   LAYOUT: barra superior, primer pantallazo con paso sugerido + gráfica, pestañas por módulo. */
-:root{color-scheme:dark;--bg:#0f1420;--panel:#171e2e;--line:#26304a;--ink:#f3efe8;--mute:#9aa3b8;--acc:#ff7a1a;--sup:#5b8cff;--bad:#e5677a}
-:root[data-theme=light]{color-scheme:light;--bg:#f6f3ee;--panel:#fff;--line:#e2dccf;--ink:#151a26;--mute:#5d6577;--acc:#d9580a;--sup:#2f5fd0;--bad:#b8334a}
+   COLOUR and TYPE: maple y nogal, naranja de pintura como acento, azul de cancha como apoyo; Barlow Condensed + Inter.
+   LAYOUT: marcador superior con logo ATHENA, paso sugerido + gráfica, pestañas por módulo. */
+:root{color-scheme:light;--bg:#e6c398;--plank:rgba(110,60,20,.09);--grain:rgba(255,240,215,.35);--panel:#fffaf2;--line:#e6d3b6;--ink:#2a1a0e;--mute:#6e5843;--acc:#c2410c;--sup:#1e3a8a;--bad:#b42318;--chip:#ead9bf}
+:root[data-theme=dark]{color-scheme:dark;--bg:#2a1810;--plank:rgba(0,0,0,.28);--grain:rgba(255,210,160,.05);--panel:#382216;--line:#5a3b27;--ink:#f7ead8;--mute:#c9ad8e;--acc:#fb7a2c;--sup:#9db8ff;--bad:#f2877d;--chip:#4a2f1f}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#2a1810;--plank:rgba(0,0,0,.28);--grain:rgba(255,210,160,.05);--panel:#382216;--line:#5a3b27;--ink:#f7ead8;--mute:#c9ad8e;--acc:#fb7a2c;--sup:#9db8ff;--bad:#f2877d;--chip:#4a2f1f}}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background-color:var(--bg);background-image:repeating-linear-gradient(90deg,var(--plank) 0 2px,transparent 2px 120px),repeating-linear-gradient(0deg,transparent 0 46px,var(--grain) 46px 48px);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
 .muted{color:var(--mute)}.small{font-size:13px}
 button,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px}
-button{cursor:pointer;font-weight:600}button.pri{background:var(--acc);border-color:var(--acc);color:#140d05}
+button{cursor:pointer;font-weight:600}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.tb{display:inline-block;min-width:38px;text-align:center;font:700 11px/1 Inter,sans-serif;letter-spacing:.02em;color:#fff;border-radius:5px;padding:4px 5px;vertical-align:1px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
 :focus-visible{outline:2px solid var(--sup);outline-offset:2px}
 table{width:100%;border-collapse:collapse}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:500}
 td.r,th.r{text-align:right;white-space:nowrap}
@@ -34,16 +36,18 @@ td.r,th.r{text-align:right;white-space:nowrap}
 </head>
 <body>
 <style>
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:var(--panel)}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#3b2314 radial-gradient(circle at 50% 120%,transparent 0 70px,rgba(255,255,255,.12) 70px 72px,transparent 72px);color:#f7ead8;border-bottom:4px solid var(--acc);box-shadow:inset 0 -6px 0 rgba(255,255,255,.08)}
+.top .muted{color:#dcc3a3}.top input,.top button{background:rgba(255,255,255,.08);color:#f7ead8;border-color:rgba(255,255,255,.25);color-scheme:dark}
 .top .band{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;width:100%;padding-block:14px}
-.brand{display:flex;gap:10px;align-items:center}.ball{width:28px;height:28px}
+.brand{display:flex;gap:12px;align-items:center}.ball{width:46px;height:46px;flex:none}
+.wordmark{font-size:30px;letter-spacing:.06em}.wordmark span{color:var(--acc)}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#demo{display:none;background:var(--acc);color:#140d05;font-size:13px;padding:6px max(4vw,16px);font-weight:600}
+#demo{display:none;background:var(--acc);color:#fff;font-size:13px;padding:6px max(4vw,16px);font-weight:600}
 </style>
 <div id="demo">Vista de demostración: equipos reales con partidos, momios, lesiones y noticias SIMULADOS. Los datos reales aparecen al correr el sistema en tu servidor.</div>
 <header class="top"><div class="band">
-  <div class="brand"><svg class="ball" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="var(--acc)"/><path d="M2 16h28M16 2v28M6 6c6 5 6 15 0 20M26 6c-6 5-6 15 0 20" stroke="#140d05" stroke-width="1.6" fill="none"/></svg>
-  <div><h1 style="font-size:26px">Tablero NBA predictivo</h1><div class="small muted" id="status">Cargando…</div></div></div>
+  <div class="brand"><svg class="ball" viewBox="0 0 48 48" role="img" aria-label="Logo ATHENA NBA"><circle cx="24" cy="24" r="22" fill="var(--acc)"/><circle cx="24" cy="24" r="22" fill="none" stroke="#2a1a0e" stroke-width="2"/><path d="M24 2v44M3 30c12-4 30-4 42 0M9 8c7 6 9 26 2 33M39 8c-7 6-9 26-2 33" stroke="#2a1a0e" stroke-width="1.6" fill="none" opacity=".55"/><path d="M8 13l9 5 7-4 7 4 9-5" stroke="#2a1a0e" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="17" cy="22.5" r="6.4" fill="#fffaf2" stroke="#2a1a0e" stroke-width="1.8"/><circle cx="31" cy="22.5" r="6.4" fill="#fffaf2" stroke="#2a1a0e" stroke-width="1.8"/><circle cx="17.6" cy="23" r="2.8" fill="#2a1a0e"/><circle cx="30.4" cy="23" r="2.8" fill="#2a1a0e"/><path d="M24 26.5l-2.6 4.2h5.2z" fill="#f2c14e" stroke="#2a1a0e" stroke-width="1.2" stroke-linejoin="round"/></svg>
+  <div><h1 class="wordmark">ATHENA <span>NBA</span></h1><div class="small muted" id="status">Cargando…</div></div></div>
   <div class="ctl"><label class="small muted" for="date">Fecha</label><input type="date" id="date"><button id="refresh">Actualizar datos</button></div>
 </div></header>
 
@@ -65,15 +69,21 @@ td.r,th.r{text-align:right;white-space:nowrap}
 </section>
 
 <style>
-nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
 nav.tabs .band{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
 nav.tabs a{flex:none;color:var(--mute);text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:600;min-height:44px}
 nav.tabs a.on{color:var(--ink);background:var(--panel)}
 .view{display:none}.view.on{display:block}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
 .g{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:2px 6px;font-weight:700;font-size:13px;background:var(--line)}
-.g.Ap,.g.A{background:var(--acc);color:#140d05}.g.B{background:var(--sup);color:#fff}
-.pos{color:var(--acc)}.neg{color:var(--bad)}
+.g{background:var(--chip);color:var(--ink)}.g.Ap,.g.A{background:var(--acc);color:#fff}.g.Ap{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--acc)}.g.B{background:var(--sup);color:#fff}.g.D{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:10px 0 6px}
+.legend div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}.legend b{display:block;margin:6px 0 2px}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 18px;margin:8px 0 0;font-size:13px}.cols dt{font-weight:600}.cols dd{margin:0 0 6px;color:var(--mute)}
+.howto{margin-bottom:18px}.howto summary{font-weight:600}
+@media(max-width:900px){.legend{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.legend,.cols{grid-template-columns:minmax(0,1fr)}}
+.pos{color:var(--sup);font-weight:600}.neg{color:var(--bad)}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
 .mbar{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:13px;margin:4px 0}
 .mbar i{display:block;height:10px;border-radius:5px;background:var(--sup)}.mbar i.c{background:var(--acc)}
@@ -86,13 +96,35 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 
 <main>
 <section class="band view" id="v-picks">
+  <div class="howto">
+    <h2 style="font-size:24px">Qué significa cada nota</h2>
+    <div class="legend">
+      <div><span class="g Ap">A+</span><b>Élite</b><span class="small muted">Confianza 85 o más y el momio paga lo justo o más. Lo mejor del día.</span></div>
+      <div><span class="g A">A</span><b>Muy sólido</b><span class="small muted">Confianza 72 a 84. Probabilidad alta y modelos de acuerdo.</span></div>
+      <div><span class="g B">B</span><b>Aceptable</b><span class="small muted">Confianza 58 a 71. Bueno, con alguna debilidad.</span></div>
+      <div><span class="g C">C</span><b>Dudoso</b><span class="small muted">Confianza 40 a 57. Modelos divididos o el momio no paga lo suficiente.</span></div>
+      <div><span class="g D">D</span><b>Evitar</b><span class="small muted">Confianza menor a 40. Poca información o valor muy negativo.</span></div>
+    </div>
+    <details><summary class="small">Qué significa cada columna de la tabla</summary>
+      <dl class="cols">
+        <div><dt>Momio</dt><dd>Mejor momio decimal disponible entre las casas.</dd></div>
+        <div><dt>Prob. calibrada</dt><dd>Consenso de los modelos, corregido con resultados reales.</dd></div>
+        <div><dt>Conservadora</dt><dd>La calibrada menos un castigo por desacuerdo y pocos datos. La usa la escalera.</dd></div>
+        <div><dt>Acuerdo</dt><dd>Qué tanto coinciden los modelos: 100 % es unanimidad.</dd></div>
+        <div><dt>Valor</dt><dd>Prob. × momio − 1. Positivo: la casa paga más de lo que el modelo considera justo.</dd></div>
+        <div><dt>Confianza</dt><dd>De 0 a 100, la calcula el sistema de lógica difusa con todo lo anterior.</dd></div>
+        <div><dt>Nota</dt><dd>Resumen de la confianza en letras (ver arriba).</dd></div>
+        <div><dt>Mercado</dt><dd>Ganador, hándicap, hándicap alternativo, altas/bajas o props de jugador.</dd></div>
+      </dl>
+    </details>
+  </div>
   <div class="filters">
     <select id="fm"><option value="">Todos los mercados</option><option value="h2h">Ganador</option><option value="spreads">Hándicap</option><option value="alternate_spreads">Hándicap alternativo</option><option value="totals">Altas/bajas</option><option value="player_">Props de jugadores</option></select>
     <label class="small">Confianza mínima <input type="range" id="fc" min="0" max="90" step="5" value="0"> <b id="fcv">0</b></label>
     <label class="small"><input type="checkbox" id="fe" style="min-height:auto"> Solo con valor positivo</label>
     <input type="search" id="fq" placeholder="Buscar equipo o jugador">
   </div>
-  <div class="scroll"><table class="stack" id="picktable"><thead><tr><th>Selección</th><th>Mercado</th><th class="r">Momio</th><th class="r">Prob. calibrada</th><th class="r">Conservadora</th><th class="r">Acuerdo</th><th class="r">Valor</th><th class="r">Confianza</th><th>Nota</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll card" style="padding:6px 14px"><table class="stack" id="picktable"><thead><tr><th>Selección</th><th>Mercado</th><th class="r">Momio</th><th class="r">Prob. calibrada</th><th class="r">Conservadora</th><th class="r">Acuerdo</th><th class="r">Valor</th><th class="r">Confianza</th><th>Nota</th></tr></thead><tbody></tbody></table></div>
   <p class="small muted" id="pickempty"></p>
 </section>
 
@@ -130,7 +162,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 </main>
 
 <style>footer{border-top:1px solid var(--line)}</style>
-<footer class="band small muted">Las probabilidades son estimaciones, no certezas: ningún modelo garantiza resultados. Apuesta solo lo que puedas perder y verifica que la actividad sea legal donde vives.</footer>
+<style>.foot{display:flex;gap:14px;align-items:flex-start}.foot .ball{width:34px;height:34px}.foot p{margin:0 0 6px}</style>
+<footer class="band small muted foot"><svg class="ball" viewBox="0 0 48 48" role="img" aria-label="Logo ATHENA NBA"><circle cx="24" cy="24" r="22" fill="var(--acc)"/><circle cx="24" cy="24" r="22" fill="none" stroke="#2a1a0e" stroke-width="2"/><path d="M24 2v44M3 30c12-4 30-4 42 0M9 8c7 6 9 26 2 33M39 8c-7 6-9 26-2 33" stroke="#2a1a0e" stroke-width="1.6" fill="none" opacity=".55"/><path d="M8 13l9 5 7-4 7 4 9-5" stroke="#2a1a0e" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="17" cy="22.5" r="6.4" fill="#fffaf2" stroke="#2a1a0e" stroke-width="1.8"/><circle cx="31" cy="22.5" r="6.4" fill="#fffaf2" stroke="#2a1a0e" stroke-width="1.8"/><circle cx="17.6" cy="23" r="2.8" fill="#2a1a0e"/><circle cx="30.4" cy="23" r="2.8" fill="#2a1a0e"/><path d="M24 26.5l-2.6 4.2h5.2z" fill="#f2c14e" stroke="#2a1a0e" stroke-width="1.2" stroke-linejoin="round"/></svg><div><p><b style="color:var(--ink)">© <span id="yr">2026</span> ATHENA NBA. Todos los derechos reservados.</b> Diseño, modelos y contenido propiedad de ATHENA NBA. Proyecto independiente, sin afiliación con la NBA ni con sus equipos; los nombres de equipos y los datos de ESPN y The Odds API pertenecen a sus respectivos dueños.</p><p>Las probabilidades son estimaciones, no certezas: ningún modelo garantiza resultados. Apuesta solo lo que puedas perder y verifica que la actividad sea legal donde vives.</p></div></footer>
 
 <script>
 {
@@ -139,6 +172,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pct=v=>v==null?'—':(v*100).toFixed(1)+' %';
 const MK={h2h:'Ganador',spreads:'Hándicap',alternate_spreads:'Hándicap alternativo',totals:'Altas/bajas',player_points:'Puntos jugador',player_rebounds:'Rebotes jugador',player_assists:'Asistencias jugador',player_threes:'Triples jugador'};
 const MN={elo:'Elo',ratings:'Ratings O/D',efficiency:'Eficiencia',fuzzy:'Difuso',market:'Mercado',player:'Proyección jugador',consensus:'Consenso'};
+const TM={"Atlanta Hawks":["ATL","#E03A3E"],"Boston Celtics":["BOS","#007A33"],"Brooklyn Nets":["BKN","#111111"],"Charlotte Hornets":["CHA","#1D1160"],"Chicago Bulls":["CHI","#CE1141"],"Cleveland Cavaliers":["CLE","#860038"],"Dallas Mavericks":["DAL","#00538C"],"Denver Nuggets":["DEN","#0E2240"],"Detroit Pistons":["DET","#C8102E"],"Golden State Warriors":["GS","#1D428A"],"Houston Rockets":["HOU","#CE1141"],"Indiana Pacers":["IND","#002D62"],"LA Clippers":["LAC","#C8102E"],"Los Angeles Lakers":["LAL","#552583"],"Memphis Grizzlies":["MEM","#5D76A9"],"Miami Heat":["MIA","#98002E"],"Milwaukee Bucks":["MIL","#00471B"],"Minnesota Timberwolves":["MIN","#0C2340"],"New Orleans Pelicans":["NO","#0C2340"],"New York Knicks":["NY","#006BB6"],"Oklahoma City Thunder":["OKC","#007AC1"],"Orlando Magic":["ORL","#0077C0"],"Philadelphia 76ers":["PHI","#006BB6"],"Phoenix Suns":["PHX","#1D1160"],"Portland Trail Blazers":["POR","#E03A3E"],"Sacramento Kings":["SAC","#5A2D81"],"San Antonio Spurs":["SA","#111111"],"Toronto Raptors":["TOR","#CE1141"],"Utah Jazz":["UTAH","#002B5C"],"Washington Wizards":["WSH","#002B5C"]};
+const badge=n=>{const t=TM[n];return t?`<span class="tb" style="background:${t[1]}">${t[0]}</span> `:''};
 const DEMO=window.SNAPSHOT||null;
 const PUB=window.PUBLIC_MODE?window.SNAPSHOTS:null;
 let S=null;
@@ -150,7 +185,7 @@ const time=t=>{try{return new Date(t).toLocaleTimeString('es-MX',{hour:'2-digit'
 async function load(){
   const d=$('#date').value||localToday();
   if(PUB){S=PUB[d]||PUB[window.TODAY]||Object.values(PUB)[0];if(!PUB[d])$('#date').value=S.date;
-    const b=$('#demo');b.style.display='block';b.style.background='var(--sup)';b.style.color='#fff';
+    const b=$('#demo');b.style.display='block';b.style.background='#1e3a8a';b.style.color='#fff';
     b.textContent=`Se actualiza solo cada 2 horas · última actualización ${new Date(window.GENERATED_AT+'Z').toLocaleString('es-MX')} · días disponibles: ${Object.keys(PUB).sort().join(', ')}. La escalera la juega el sistema automáticamente.`;
     $('#refresh').style.display='none';$('#lstart').style.display='none';}
   else if(DEMO){S=DEMO;$('#demo').style.display='block';$('#refresh').disabled=true;}
@@ -161,7 +196,7 @@ async function load(){
   renderStep();drawStrip();renderPicks();renderGames();renderLadder();renderModels();renderNews();
 }
 
-function legHTML(l){return `<div class="leg"><div><b>${esc(l.label)}</b><div class="small muted">${esc(MK[l.market]||l.market)} · confianza ${esc(l.confidence)} · ${esc(time(l.start_time))}</div></div><div class="r num" style="font-size:24px">${esc(l.price.toFixed(2))}</div></div>`}
+function legHTML(l){const mu=(l.matchup||'').split(' @ ');return `<div class="leg"><div><b>${esc(l.label)}</b><div class="small muted">${mu.length===2?badge(mu[0])+badge(mu[1]):''}${esc(MK[l.market]||l.market)} · confianza ${esc(l.confidence)} · ${esc(time(l.start_time))}</div></div><div class="r num" style="font-size:24px">${esc(l.price.toFixed(2))}</div></div>`}
 function renderStep(){
   const s=S.ladder.suggest, b=s.best;
   if(!b){const n=s.alternatives[0];$('#stepbody').innerHTML=`<p class="skip">Saltar el día</p><p class="muted">${esc(s.skip_reason)}</p>${n?`<p class="small muted" style="margin-top:16px">Opción más cercana, descartada: momio ${esc(n.price.toFixed(2))}, prob. conservadora ${pct(n.conservative)}, valor ${(n.ev*100).toFixed(1)} %, confianza mínima ${esc(n.min_conf)}.</p>${n.legs.map(legHTML).join('')}`:''}`;return}
@@ -195,7 +230,7 @@ function renderPicks(){
   const all=S.games.flatMap(g=>g.predictions.map(p=>({...p,home:g.home,away:g.away})));
   const rows=all.filter(p=>(!m||p.market.startsWith(m))&&p.confidence>=c&&(!e||(p.edge??-1)>0)&&(!q||(label(p)+' '+p.home+' '+p.away).toLowerCase().includes(q)))
     .sort((a,b)=>b.confidence-a.confidence||(b.edge??-9)-(a.edge??-9)).slice(0,200);
-  $('#picktable tbody').innerHTML=rows.map(p=>`<tr><td><b>${esc(label(p))}</b><div class="small muted">${esc(p.away)} @ ${esc(p.home)}</div></td><td>${esc(MK[p.market]||p.market)}</td>
+  $('#picktable tbody').innerHTML=rows.map(p=>`<tr><td><b>${esc(label(p))}</b><div class="small muted">${badge(p.away)}${esc(p.away)} @ ${badge(p.home)}${esc(p.home)}</div></td><td>${esc(MK[p.market]||p.market)}</td>
   <td class="r">${p.price?esc(p.price.toFixed(2)):'—'}</td><td class="r">${pct(p.calibrated)}</td><td class="r">${pct(p.conservative)}</td><td class="r">${pct(p.agreement)}</td>
   <td class="r ${p.edge>0?'pos':'neg'}">${p.edge==null?'—':(p.edge*100).toFixed(1)+' %'}</td><td class="r">${esc(p.confidence)}</td><td><span class="g ${gcls(p.grade)}">${esc(p.grade)}</span></td></tr>`).join('');
   $('#pickempty').textContent=rows.length?'':'No hay pronósticos con esos filtros.';
@@ -209,7 +244,7 @@ function renderGames(){
     const inj=[...(c.inj_list_home||[]).map(x=>({...x,t:g.home})),...(c.inj_list_away||[]).map(x=>({...x,t:g.away}))];
     const mg=c.margins||{}, tt=c.totals||{};
     const score=g.status!=='pre'?`<span class="num" style="font-size:22px">${esc(g.away_score)} – ${esc(g.home_score)}</span>`:`<span class="small muted">${esc(time(g.start_time))}</span>`;
-    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px"><h3 style="font-size:24px">${esc(g.away)} <span class="muted">@</span> ${esc(g.home)}</h3>${score}</div>
+    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px"><h3 style="font-size:24px">${badge(g.away)}${esc(g.away)} <span class="muted">@</span> ${badge(g.home)}${esc(g.home)}</h3>${score}</div>
     <div class="small muted" style="margin:6px 0 10px">Prob. de victoria de ${esc(g.home)} según cada modelo</div>${bars}
     <details><summary class="small">Margen y total proyectados, descanso, lesiones y reglas difusas</summary>
     <div class="small"><p>Margen local: ${Object.entries(mg).map(([k,v])=>`${esc(MN[k]||k)} ${v==null?'—':(v>0?'+':'')+esc(v)}`).join(' · ')}<br>Total: ${Object.entries(tt).filter(([,v])=>v).map(([k,v])=>`${esc(MN[k]||k)} ${esc(v)}`).join(' · ')||'—'}</p>
@@ -271,6 +306,7 @@ addEventListener('hashchange',route);
 $('#date').value=DEMO?DEMO.date:(PUB?window.TODAY:localToday());
 $('#date').addEventListener('change',()=>{window._jumped=true;load()});
 $('#refresh').addEventListener('click',async()=>{$('#status').textContent='Recolectando datos y recalculando…';try{await fetch('/api/refresh',{method:'POST'})}catch(e){} load()});
+$('#yr').textContent=new Date().getFullYear();
 route();load();
 }
 </script>
