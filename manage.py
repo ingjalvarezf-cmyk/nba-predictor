@@ -65,17 +65,20 @@ def export(folder):
     today = features.today_str()
     snaps = {}
     with db.session() as con:
-        snaps[today] = snapshot(con, today)
+        from app.api import results_map
+        snaps[today] = snapshot(con, today, False)
         nxt = snaps[today].get("next_date")
         if nxt:
-            snaps[nxt] = snapshot(con, nxt)
+            snaps[nxt] = snapshot(con, nxt, False)
         prev = con.execute("SELECT MAX(date) d FROM games WHERE date<? AND status='post'", (today,)).fetchone()["d"]
         if prev:
-            snaps[prev] = snapshot(con, prev)
+            snaps[prev] = snapshot(con, prev, False)
+        results = results_map(con)
     data = json.dumps(snaps, default=str, ensure_ascii=False).replace("<", "\\u003c")
     stamp = dt.datetime.utcnow().isoformat()
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    inject = (f"<script>window.SNAPSHOTS={data};window.PUBLIC_MODE=true;"
+    res_json = json.dumps(results, ensure_ascii=False).replace("<", "\\u003c")
+    inject = (f"<script>window.SNAPSHOTS={data};window.RESULTS={res_json};window.PUBLIC_MODE=true;"
               f"window.GENERATED_AT='{stamp}';window.TODAY='{today}';</script>\n<script>\n{{")
     html = html.replace("<script>\n{", inject, 1)
     (out / "index.html").write_text(html, encoding="utf-8")

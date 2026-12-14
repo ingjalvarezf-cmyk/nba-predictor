@@ -4,25 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATHENA NBA</title>
-<meta name="claude:search" content="ATHENA NBA: tablero de predicciones de la NBA con consenso de modelos estadísticos y lógica difusa. Muestra los pronósticos más confiables del día, comparación de modelos por partido, desempeño y calibración, y un módulo de reto escalera con momio objetivo 1.30. Estilo duela de basquetbol en tonos madera, con insignias de equipos y leyenda de calificaciones.">
+<meta name="claude:search" content="ATHENA NBA: tablero de pronósticos de la NBA con consenso de modelos (Elo, ratings, eficiencia, lógica difusa y mercado). Portada de tableros, mejores pronósticos con nota, fichas por partido, reto escalera manual con tabla de supervivencia y lesiones relevantes del día. Estilo duela de basquetbol.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: mesa de análisis deportivo, cálida y precisa.
    IDEA: el tablero es una duela de basquetbol: tablones de maple, marcador de nogal, líneas de cancha.
-   PICTURE: tira de probabilidades del día (modelo vs. momio) junto al paso de escalera.
+   PICTURE: portada de tableros; tira de probabilidades del día (modelo vs. momio).
    COLOUR and TYPE: maple y nogal, naranja de pintura como acento, azul de cancha como apoyo; Barlow Condensed + Inter.
    LAYOUT: marcador superior con logo ATHENA, paso sugerido + gráfica, pestañas por módulo. */
-:root{color-scheme:light;--bg:#e6c398;--plank:rgba(110,60,20,.09);--grain:rgba(255,240,215,.35);--panel:#fffaf2;--line:#e6d3b6;--ink:#2a1a0e;--mute:#6e5843;--acc:#c2410c;--sup:#1e3a8a;--bad:#b42318;--chip:#ead9bf}
-:root[data-theme=dark]{color-scheme:dark;--bg:#2a1810;--plank:rgba(0,0,0,.28);--grain:rgba(255,210,160,.05);--panel:#382216;--line:#5a3b27;--ink:#f7ead8;--mute:#c9ad8e;--acc:#fb7a2c;--sup:#9db8ff;--bad:#f2877d;--chip:#4a2f1f}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#2a1810;--plank:rgba(0,0,0,.28);--grain:rgba(255,210,160,.05);--panel:#382216;--line:#5a3b27;--ink:#f7ead8;--mute:#c9ad8e;--acc:#fb7a2c;--sup:#9db8ff;--bad:#f2877d;--chip:#4a2f1f}}
+:root{color-scheme:light;--bg:#e6c398;--plank:rgba(110,60,20,.09);--grain:rgba(255,240,215,.35);--panel:#fffaf2;--line:#e6d3b6;--ink:#2a1a0e;--mute:#6e5843;--acc:#c2410c;--sup:#1e3a8a;--bad:#b42318;--chip:#ead9bf;--accink:#fff}
+:root[data-theme=dark]{color-scheme:dark;--bg:#2a1810;--plank:rgba(0,0,0,.28);--grain:rgba(255,210,160,.05);--panel:#382216;--line:#5a3b27;--ink:#f7ead8;--mute:#c9ad8e;--acc:#fb7a2c;--sup:#9db8ff;--bad:#f2877d;--chip:#4a2f1f;--accink:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#2a1810;--plank:rgba(0,0,0,.28);--grain:rgba(255,210,160,.05);--panel:#382216;--line:#5a3b27;--ink:#f7ead8;--mute:#c9ad8e;--acc:#fb7a2c;--sup:#9db8ff;--bad:#f2877d;--chip:#4a2f1f;--accink:#fff}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background-color:var(--bg);background-image:repeating-linear-gradient(90deg,var(--plank) 0 2px,transparent 2px 120px),repeating-linear-gradient(0deg,transparent 0 46px,var(--grain) 46px 48px);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
 .muted{color:var(--mute)}.small{font-size:13px}
 button,input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 12px}
-button{cursor:pointer;font-weight:600}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button{cursor:pointer;font-weight:600}button.pri{background:var(--acc);border-color:var(--acc);color:var(--accink)}
 .tb{display:inline-block;min-width:38px;text-align:center;font:700 11px/1 Inter,sans-serif;letter-spacing:.02em;color:#fff;border-radius:5px;padding:4px 5px;vertical-align:1px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
 :focus-visible{outline:2px solid var(--sup);outline-offset:2px}
 table{width:100%;border-collapse:collapse}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:500}
@@ -42,7 +42,7 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .brand{display:flex;gap:12px;align-items:center}.ball{width:46px;height:46px;flex:none}
 .wordmark{font-size:30px;letter-spacing:.06em}.wordmark span{color:var(--acc)}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#demo{display:none;background:var(--acc);color:#fff;font-size:13px;padding:6px max(4vw,16px);font-weight:600}
+#demo{display:none;background:var(--acc);color:var(--accink);font-size:13px;padding:6px max(4vw,16px);font-weight:600}
 </style>
 <div id="demo">Vista de demostración: equipos reales con partidos, momios, lesiones y noticias SIMULADOS. Los datos reales aparecen al correr el sistema en tu servidor.</div>
 <header class="top"><div class="band">
@@ -61,22 +61,28 @@ td.r,th.r{text-align:right;white-space:nowrap}
 .skip{font-size:30px;font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;color:var(--bad)}
 @media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section class="band hero">
-  <div class="card step" id="stepcard"><h2 style="font-size:20px" class="muted">Paso de escalera sugerido · objetivo 1.30</h2><div id="stepbody" class="muted">Calculando…</div></div>
-  <div class="card"><h2 style="font-size:20px">Probabilidad del modelo frente a la del momio</h2>
-    <div class="small muted">Las 10 selecciones más confiables del día. Barra naranja: probabilidad calibrada del consenso; marca azul: probabilidad implícita del momio. Si la naranja supera la marca, hay valor.</div>
-    <div class="fig" id="stripfig"><svg id="strip"></svg></div></div>
-</section>
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.tile{display:flex;flex-direction:column;gap:6px;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;min-height:170px;box-shadow:0 3px 0 rgba(0,0,0,.08);transition:transform .15s,box-shadow .15s}
+.tile:hover,.tile:focus-visible{transform:translateY(-3px);box-shadow:0 8px 0 rgba(0,0,0,.08)}
+.tile .ic{width:40px;height:40px;border-radius:10px;background:var(--acc);display:grid;place-items:center;color:var(--accink)}
+.tile h3{font-size:24px;margin-top:6px}.tile .big{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;font-size:34px;line-height:1}
+.tile .small{margin-top:auto}
+.tile .small{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tile{min-height:150px;padding:14px;border-radius:14px}.tile h3{font-size:18px}.tile .big{font-size:26px}.tile .ic{width:34px;height:34px}}
+.hometitle{color:var(--ink);font-size:clamp(30px,4vw,44px);margin-bottom:18px}
+</style>
+<section class="band view" id="v-inicio"><h2 class="hometitle">¿Qué quieres revisar hoy?</h2><div class="tiles" id="tiles"></div></section>
 
 <style>
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
 nav.tabs .band{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
 nav.tabs a{flex:none;color:var(--mute);text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:600;min-height:44px}
-nav.tabs a.on{color:var(--ink);background:var(--panel)}
+nav.tabs a.on{color:var(--ink);background:var(--chip)}nav.tabs a.home{color:var(--accink);background:var(--acc)}
 .view{display:none}.view.on{display:block}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
 .g{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:2px 6px;font-weight:700;font-size:13px;background:var(--line)}
-.g{background:var(--chip);color:var(--ink)}.g.Ap,.g.A{background:var(--acc);color:#fff}.g.Ap{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--acc)}.g.B{background:var(--sup);color:#fff}.g.D{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.g{background:var(--chip);color:var(--ink)}.g.Ap,.g.A{background:var(--acc);color:var(--accink)}.g.Ap{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--acc)}.g.B{background:var(--sup);color:#fff}.g.D{background:transparent;border:1px solid var(--line);color:var(--mute)}
 .legend{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:10px 0 6px}
 .legend div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}.legend b{display:block;margin:6px 0 2px}
 .cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 18px;margin:8px 0 0;font-size:13px}.cols dt{font-weight:600}.cols dd{margin:0 0 6px;color:var(--mute)}
@@ -84,18 +90,23 @@ nav.tabs a.on{color:var(--ink);background:var(--panel)}
 @media(max-width:900px){.legend{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.legend,.cols{grid-template-columns:minmax(0,1fr)}}
 .pos{color:var(--sup);font-weight:600}.neg{color:var(--bad)}
+.mkt{margin-top:12px}.mkt h4{margin:0 0 6px;font:600 13px Inter,sans-serif;color:var(--mute)}.mks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:6px}.mks:has(.mk:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+.mk{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:space-between;gap:2px 6px;background:var(--chip);border-radius:8px;padding:6px 8px}.mk>span:first-child{grid-column:1/-1}.mk b{font-size:17px}.mk .g{justify-self:end;border:1px solid var(--line)}.mk>span:last-child:not(.g){grid-column:1/-1}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
 .mbar{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em;gap:8px;align-items:center;font-size:13px;margin:4px 0}
-.mbar i{display:block;height:10px;border-radius:5px;background:var(--sup)}.mbar i.c{background:var(--acc)}
+.mbar i{display:block;height:10px;border-radius:5px;background:var(--sup)}.mbar.x3{grid-template-columns:8.5em minmax(0,1fr) 6.5em}.stk{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}.stk i{height:12px;border-radius:0}.stk i.dr{background:var(--mute);opacity:.45}.mbar i.c{background:var(--acc)}
 .track{background:var(--line);border-radius:5px}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 </style>
-<nav class="tabs"><div class="band" id="tabs">
-  <a href="#picks">Mejores pronósticos</a><a href="#partidos">Partidos</a><a href="#escalera">Reto escalera</a><a href="#modelos">Modelos y calibración</a><a href="#noticias">Noticias y lesiones</a>
+<nav class="tabs" id="modbar"><div class="band" id="tabs">
+  <a href="#inicio" class="home">← Inicio</a><a href="#picks">Mejores pronósticos</a><a href="#partidos">Partidos</a><a href="#escalera">Reto escalera</a><a href="#modelos">Modelos y calibración</a><a href="#noticias">Lesiones y noticias</a>
 </div></nav>
 
 <main>
 <section class="band view" id="v-picks">
+  <div class="card" style="margin-bottom:20px"><h2 style="font-size:22px">Probabilidad del modelo frente a la del momio</h2>
+    <div class="small muted">Las 10 selecciones más confiables del día. Barra dorada: probabilidad calibrada del consenso; marca azul: probabilidad implícita del momio. Si la barra supera la marca, hay valor.</div>
+    <div class="fig" id="stripfig"><svg id="strip"></svg></div></div>
   <div class="howto">
     <h2 style="font-size:24px">Qué significa cada nota</h2>
     <div class="legend">
@@ -114,7 +125,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
         <div><dt>Valor</dt><dd>Prob. × momio − 1. Positivo: la casa paga más de lo que el modelo considera justo.</dd></div>
         <div><dt>Confianza</dt><dd>De 0 a 100, la calcula el sistema de lógica difusa con todo lo anterior.</dd></div>
         <div><dt>Nota</dt><dd>Resumen de la confianza en letras (ver arriba).</dd></div>
-        <div><dt>Mercado</dt><dd>Ganador, hándicap, hándicap alternativo, altas/bajas o props de jugador.</dd></div>
+        <div><dt>Mercado</dt><dd>Ganador, hándicap, hándicap alternativo, total de puntos o props de jugador.</dd></div>
       </dl>
     </details>
   </div>
@@ -133,21 +144,21 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 <style>.lgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}@media(max-width:860px){.lgrid{grid-template-columns:minmax(0,1fr)}}.alt{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}</style>
 <section class="band view" id="v-escalera">
   <div class="lgrid">
-    <div class="card"><h2 style="font-size:26px">Estado del reto</h2><div id="lstate"></div>
-      <form id="lstart" class="filters" style="margin-top:14px"><input type="number" id="lstake" min="1" step="1" value="100" aria-label="Inversión inicial"><input type="number" id="lgoal" min="1" max="30" value="10" aria-label="Pasos meta"><button class="pri">Iniciar nuevo reto</button></form>
-      <div class="small muted">Inversión inicial y número de pasos meta. Cada paso reinvierte todo el saldo.</div><div id="lmsg" class="small"></div></div>
+    <div class="card"><h2 style="font-size:26px">Mi reto escalera</h2><div id="lstate"></div>
+      <form id="lstart" class="filters" style="margin-top:14px"><label class="small">Inversión inicial $<input type="number" id="lstake" min="1" step="1" value="100" style="width:110px"></label><label class="small">Pasos meta <input type="number" id="lgoal" min="1" max="30" value="10" style="width:80px"></label><button class="pri">Iniciar reto</button></form>
+      <div id="lmsg" class="small"></div>
+      <p class="small muted">Tú decides: inicias el reto, aceptas cada paso y terminas cuando quieras. Cada paso reinvierte todo el saldo. El reto se guarda en este navegador y se liquida solo con los resultados que publica el sistema.</p></div>
     <div class="card"><h2 style="font-size:26px">Supervivencia esperada</h2><div class="small muted" id="survnote"></div>
-      <div class="scroll"><table id="surv"><thead><tr><th>Pasos</th><th class="r">Prob. de llegar</th><th class="r">Saldo si llega</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="scroll"><table id="surv"><thead><tr><th>Paso</th><th>Estado</th><th class="r">Momio</th><th class="r">Prob. de llegar</th><th class="r">Saldo</th></tr></thead><tbody></tbody></table></div></div>
   </div>
-  <h2 style="font-size:26px;margin-top:24px">Opciones del día</h2><div class="small muted" id="lrules"></div>
-  <div class="lgrid" style="margin-top:12px"><div><h3 style="font-size:22px">Selecciones simples</h3><div id="lsingles"></div></div>
-  <div><h3 style="font-size:22px">Combinadas de 2 selecciones</h3><div class="small muted">Partidos distintos; la probabilidad conjunta es el producto de ambas.</div><div id="lcombos"></div></div></div>
-  <div id="lcombos3"></div>
+  <h2 style="font-size:26px;margin-top:24px">Opciones para el siguiente paso</h2><div class="small" id="lrules"></div>
+  <div id="lopts"></div>
 </section>
+
 
 <section class="band view" id="v-modelos">
   <div class="lgrid">
-    <div class="card"><h2 style="font-size:26px">Curva de confiabilidad</h2><div class="small muted">Backtest walk-forward: cuando el consenso dice X %, ¿cuánto acierta realmente? La diagonal es la calibración perfecta.</div><div class="fig" id="relfig"><svg id="rel"></svg></div></div>
+    <div class="card"><h2 style="font-size:26px">Curva de confiabilidad</h2><div class="small muted">Backtest walk-forward en ganador: cuando el consenso dice X %, ¿cuánto acierta realmente? La diagonal es la calibración perfecta.</div><div class="fig" id="relfig"><svg id="rel"></svg></div></div>
     <div class="card"><h2 style="font-size:26px">Desempeño por modelo</h2><div class="small muted">Brier: menor es mejor (0.25 = lanzar una moneda). El motor de consenso da más peso a los modelos con menor Brier en cada mercado.</div>
       <div class="scroll"><table id="perf"><thead><tr><th>Modelo</th><th>Mercado</th><th class="r">Muestras</th><th class="r">Brier</th><th class="r">Log-loss</th></tr></thead><tbody></tbody></table></div>
       <div id="btsum" class="small muted" style="margin-top:10px"></div></div>
@@ -155,13 +166,16 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
   <div class="card" style="margin-top:20px"><h2 style="font-size:26px">Historial de aciertos por calificación</h2><div class="scroll"><table id="rec"><thead><tr><th>Calificación</th><th>Mercado</th><th class="r">Ganadas</th><th class="r">Perdidas</th><th class="r">% acierto</th></tr></thead><tbody></tbody></table></div><p class="small muted" id="recempty"></p></div>
 </section>
 
-<section class="band view" id="v-noticias"><div class="lgrid">
-  <div class="card"><h2 style="font-size:26px">Reporte de lesiones</h2><div class="scroll"><table class="stack" id="inj"><thead><tr><th>Equipo</th><th>Jugador</th><th>Estado</th><th>Detalle</th></tr></thead><tbody></tbody></table></div></div>
-  <div class="card"><h2 style="font-size:26px">Noticias</h2><div id="news"></div></div>
-</div></section>
+<style>.nw{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.tag{align-self:start;display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;white-space:nowrap}.tag.neg{background:var(--bad);color:#fff}.tag.pos{background:var(--sup);color:#fff}</style>
+<section class="band view" id="v-noticias">
+  <div class="card"><h2 style="font-size:26px">Lesiones y noticias que pueden mover los pronósticos</h2>
+    <p class="small muted" id="newsnote"></p><div id="newsrel"></div></div>
+  <details class="card" style="margin-top:20px"><summary><b>Todas las noticias y el reporte completo de lesiones</b></summary><div id="news"></div></details>
+</section>
 </main>
 
-<style>footer{border-top:1px solid var(--line)}</style>
+<style>footer{border-top:1px solid var(--line)}footer.foot{max-width:none;background:var(--panel);padding-inline:max(4vw,16px)}footer.foot>div{max-width:1100px}</style>
 <style>.foot{display:flex;gap:14px;align-items:flex-start}.foot .ball{width:34px;height:34px}.foot p{margin:0 0 6px}</style>
 <footer class="band small muted foot"><svg class="ball" viewBox="0 0 48 48" role="img" aria-label="Logo ATHENA NBA"><circle cx="24" cy="24" r="22" fill="var(--acc)"/><circle cx="24" cy="24" r="22" fill="none" stroke="#2a1a0e" stroke-width="2"/><path d="M24 2v44M3 30c12-4 30-4 42 0M9 8c7 6 9 26 2 33M39 8c-7 6-9 26-2 33" stroke="#2a1a0e" stroke-width="1.6" fill="none" opacity=".55"/><path d="M8 13l9 5 7-4 7 4 9-5" stroke="#2a1a0e" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="17" cy="22.5" r="6.4" fill="#fffaf2" stroke="#2a1a0e" stroke-width="1.8"/><circle cx="31" cy="22.5" r="6.4" fill="#fffaf2" stroke="#2a1a0e" stroke-width="1.8"/><circle cx="17.6" cy="23" r="2.8" fill="#2a1a0e"/><circle cx="30.4" cy="23" r="2.8" fill="#2a1a0e"/><path d="M24 26.5l-2.6 4.2h5.2z" fill="#f2c14e" stroke="#2a1a0e" stroke-width="1.2" stroke-linejoin="round"/></svg><div><p><b style="color:var(--ink)">© <span id="yr">2026</span> ATHENA NBA. Todos los derechos reservados.</b> Diseño, modelos y contenido propiedad de ATHENA NBA. Proyecto independiente, sin afiliación con la NBA ni con sus equipos; los nombres de equipos y los datos de ESPN y The Odds API pertenecen a sus respectivos dueños.</p><p>Las probabilidades son estimaciones, no certezas: ningún modelo garantiza resultados. Apuesta solo lo que puedas perder y verifica que la actividad sea legal donde vives.</p></div></footer>
 
@@ -172,6 +186,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pct=v=>v==null?'—':(v*100).toFixed(1)+' %';
 const MK={h2h:'Ganador',spreads:'Hándicap',alternate_spreads:'Hándicap alternativo',totals:'Altas/bajas',player_points:'Puntos jugador',player_rebounds:'Rebotes jugador',player_assists:'Asistencias jugador',player_threes:'Triples jugador'};
 const MN={elo:'Elo',ratings:'Ratings O/D',efficiency:'Eficiencia',fuzzy:'Difuso',market:'Mercado',player:'Proyección jugador',consensus:'Consenso'};
+const LG={};
 const TM={"Atlanta Hawks":["ATL","#E03A3E"],"Boston Celtics":["BOS","#007A33"],"Brooklyn Nets":["BKN","#111111"],"Charlotte Hornets":["CHA","#1D1160"],"Chicago Bulls":["CHI","#CE1141"],"Cleveland Cavaliers":["CLE","#860038"],"Dallas Mavericks":["DAL","#00538C"],"Denver Nuggets":["DEN","#0E2240"],"Detroit Pistons":["DET","#C8102E"],"Golden State Warriors":["GS","#1D428A"],"Houston Rockets":["HOU","#CE1141"],"Indiana Pacers":["IND","#002D62"],"LA Clippers":["LAC","#C8102E"],"Los Angeles Lakers":["LAL","#552583"],"Memphis Grizzlies":["MEM","#5D76A9"],"Miami Heat":["MIA","#98002E"],"Milwaukee Bucks":["MIL","#00471B"],"Minnesota Timberwolves":["MIN","#0C2340"],"New Orleans Pelicans":["NO","#0C2340"],"New York Knicks":["NY","#006BB6"],"Oklahoma City Thunder":["OKC","#007AC1"],"Orlando Magic":["ORL","#0077C0"],"Philadelphia 76ers":["PHI","#006BB6"],"Phoenix Suns":["PHX","#1D1160"],"Portland Trail Blazers":["POR","#E03A3E"],"Sacramento Kings":["SAC","#5A2D81"],"San Antonio Spurs":["SA","#111111"],"Toronto Raptors":["TOR","#CE1141"],"Utah Jazz":["UTAH","#002B5C"],"Washington Wizards":["WSH","#002B5C"]};
 const badge=n=>{const t=TM[n];return t?`<span class="tb" style="background:${t[1]}">${t[0]}</span> `:''};
 const DEMO=window.SNAPSHOT||null;
@@ -186,27 +201,17 @@ async function load(){
   const d=$('#date').value||localToday();
   if(PUB){S=PUB[d]||PUB[window.TODAY]||Object.values(PUB)[0];if(!PUB[d])$('#date').value=S.date;
     const b=$('#demo');b.style.display='block';b.style.background='#1e3a8a';b.style.color='#fff';
-    b.textContent=`Se actualiza solo cada 2 horas · última actualización ${new Date(window.GENERATED_AT+'Z').toLocaleString('es-MX')} · días disponibles: ${Object.keys(PUB).sort().join(', ')}. La escalera la juega el sistema automáticamente.`;
-    $('#refresh').style.display='none';$('#lstart').style.display='none';}
+    b.textContent=`Se actualiza solo cada 2 horas · última actualización ${new Date(window.GENERATED_AT+'Z').toLocaleString('es-MX')} · días disponibles: ${Object.keys(PUB).sort().join(', ')}.`;
+    $('#refresh').style.display='none';}
   else if(DEMO){S=DEMO;$('#demo').style.display='block';$('#refresh').disabled=true;}
   else{try{const r=await fetch(`/api/snapshot?date=${d}`);S=await r.json();}catch(e){$('#status').textContent='No se pudo conectar con la API.';return}}
   if(!DEMO&&!S.games.length&&S.next_date&&!window._jumped&&(!PUB||PUB[S.next_date])){window._jumped=true;$('#date').value=S.next_date;return load();}
   const lp=S.meta?.last_predict;
   $('#status').textContent=`${window._jumped&&S.date!==localToday()?'Hoy no hay partidos; mostrando el próximo día. ':''}${S.games.length} partidos el ${S.date} · última predicción ${lp?.at?new Date(lp.at+'Z').toLocaleString('es-MX'):'—'}${S.meta?.odds_quota?.remaining?` · créditos de momios restantes ${S.meta.odds_quota.remaining}`:''}`;
-  renderStep();drawStrip();renderPicks();renderGames();renderLadder();renderModels();renderNews();
+  drawStrip();renderPicks();renderGames();renderLadder();renderModels();renderNews();renderTiles();
 }
 
 function legHTML(l){const mu=(l.matchup||'').split(' @ ');return `<div class="leg"><div><b>${esc(l.label)}</b><div class="small muted">${mu.length===2?badge(mu[0])+badge(mu[1]):''}${esc(MK[l.market]||l.market)} · confianza ${esc(l.confidence)} · ${esc(time(l.start_time))}</div></div><div class="r num" style="font-size:24px">${esc(l.price.toFixed(2))}</div></div>`}
-function renderStep(){
-  const s=S.ladder.suggest, b=s.best;
-  if(!b){const n=s.alternatives[0];$('#stepbody').innerHTML=`<p class="skip">Saltar el día</p><p class="muted">${esc(s.skip_reason)}</p>${n?`<p class="small muted" style="margin-top:16px">Opción más cercana, descartada: momio ${esc(n.price.toFixed(2))}, prob. conservadora ${pct(n.conservative)}, valor ${(n.ev*100).toFixed(1)} %, confianza mínima ${esc(n.min_conf)}.</p>${n.legs.map(legHTML).join('')}`:''}`;return}
-  $('#stepbody').innerHTML=`<div class="price num">${esc(b.price.toFixed(2))}</div>
-  <div class="kpis"><div class="kpi"><span class="num">${pct(b.prob)}</span><span class="small muted">prob. calibrada</span></div>
-  <div class="kpi"><span class="num">${pct(b.conservative)}</span><span class="small muted">prob. conservadora</span></div>
-  <div class="kpi"><span class="num ${b.ev>=0?'pos':'neg'}">${(b.ev*100).toFixed(1)} %</span><span class="small muted">valor esperado</span></div></div>
-  ${b.legs.map(legHTML).join('')}`;
-}
-
 const svgEl=(id)=>document.getElementById(id);
 function drawStrip(){
   const s=svgEl('strip'),W=s.clientWidth,H=s.clientHeight;
@@ -238,44 +243,108 @@ function renderPicks(){
 ['#fm','#fc','#fe','#fq'].forEach(s=>$(s).addEventListener('input',renderPicks));
 
 function renderGames(){
+  const cell=(lab,p)=>p?`<div class="mk"><span class="small muted">${esc(lab)}</span><b>${(p.calibrated*100).toFixed(0)} %</b><span class="g ${gcls(p.grade)}">${esc(p.grade)}</span>${p.price?`<span class="small muted">@ ${p.price.toFixed(2)}</span>`:''}</div>`:'';
+  const sg=v=>v==null?'':(v>0?'+':'')+v;
   $('#games').innerHTML=S.games.map(g=>{
-    const c=g.context||{}, hp=g.predictions.find(p=>p.market==='h2h'&&p.selection===g.home);
-    const bars=hp?Object.entries(hp.model_probs).map(([k,v])=>`<div class="mbar"><span>${esc(MN[k]||k)}</span><span class="track"><i style="width:${(v*100).toFixed(1)}%"></i></span><span class="r">${(v*100).toFixed(0)}%</span></div>`).join('')+`<div class="mbar"><b>Consenso</b><span class="track"><i class="c" style="width:${(hp.calibrated*100).toFixed(1)}%"></i></span><b class="r">${(hp.calibrated*100).toFixed(0)}%</b></div>`:'<p class="small muted">Sin predicción (partido iniciado o sin historial suficiente).</p>';
-    const inj=[...(c.inj_list_home||[]).map(x=>({...x,t:g.home})),...(c.inj_list_away||[]).map(x=>({...x,t:g.away}))];
-    const mg=c.margins||{}, tt=c.totals||{};
-    const score=g.status!=='pre'?`<span class="num" style="font-size:22px">${esc(g.away_score)} – ${esc(g.home_score)}</span>`:`<span class="small muted">${esc(time(g.start_time))}</span>`;
-    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px"><h3 style="font-size:24px">${badge(g.away)}${esc(g.away)} <span class="muted">@</span> ${badge(g.home)}${esc(g.home)}</h3>${score}</div>
-    <div class="small muted" style="margin:6px 0 10px">Prob. de victoria de ${esc(g.home)} según cada modelo</div>${bars}
-    <details><summary class="small">Margen y total proyectados, descanso, lesiones y reglas difusas</summary>
-    <div class="small"><p>Margen local: ${Object.entries(mg).map(([k,v])=>`${esc(MN[k]||k)} ${v==null?'—':(v>0?'+':'')+esc(v)}`).join(' · ')}<br>Total: ${Object.entries(tt).filter(([,v])=>v).map(([k,v])=>`${esc(MN[k]||k)} ${esc(v)}`).join(' · ')||'—'}</p>
-    <p>Descanso: local ${esc(c.rest_home??'—')} días, visita ${esc(c.rest_away??'—')} días · Forma (margen últimos 10): ${esc((c.form_home??0).toFixed?.(1))} vs ${esc((c.form_away??0).toFixed?.(1))}</p>
-    <p>Lesiones relevantes: ${inj.length?inj.map(x=>`${esc(x.player)} (${esc(x.t)}, ${esc(x.status)}, −${esc(x.impact)} pts)`).join('; '):'ninguna con impacto estimado'}</p>
-    <p>Ventaja difusa: ${esc((c.fuzzy_adv??0).toFixed?.(2))} (−1 visita fuerte, +1 local fuerte)</p></div></details></article>`}).join('')||'<p class="muted">No hay partidos programados en esta fecha.</p>';
+    const P=g.predictions, f=(m,s)=>P.find(p=>p.market===m&&p.selection===s);
+    const score=g.status!=='pre'?`<span class="num" style="font-size:24px;white-space:nowrap">${esc(g.away_score)} – ${esc(g.home_score)}</span>`:`<span class="small muted">${esc(time(g.start_time))}</span>`;
+    const sh=f('spreads',g.home),sa=f('spreads',g.away),to=f('totals','Over'),tu=f('totals','Under');
+    const alt=P.filter(p=>p.market==='alternate_spreads').sort((x,y)=>x.selection.localeCompare(y.selection)||x.line-y.line);
+    const body=P.length?`
+      <div class="mkt"><h4>Ganador</h4><div class="mks">${cell(g.away,f('h2h',g.away))}${cell(g.home,f('h2h',g.home))}</div></div>
+      <div class="mkt"><h4>Hándicap</h4><div class="mks">${cell(`${g.away} ${sg(sa&&sa.line)}`,sa)}${cell(`${g.home} ${sg(sh&&sh.line)}`,sh)}</div></div>
+      <div class="mkt"><h4>Total de puntos</h4><div class="mks">${cell(`Más de ${to?to.line:''}`,to)}${cell(`Menos de ${tu?tu.line:''}`,tu)}</div></div>
+      ${alt.length?`<div class="mkt"><h4>Hándicap alternativo</h4><div class="mks">${alt.map(p=>cell(`${p.selection} ${sg(p.line)}`,p)).join('')}</div></div>`:''}`
+      :'<p class="small muted">Sin pronóstico (partido iniciado o historial insuficiente).</p>';
+    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="font-size:24px">${badge(g.away)}${esc(g.away)} <span class="muted">@</span> ${badge(g.home)}${esc(g.home)}</h3>${score}</div>${body}</article>`}).join('')||'<p class="muted">No hay partidos programados en esta fecha.</p>';
 }
 
-async function post(url,body){
-  if(PUB)return null;
-  if(DEMO){$('#lmsg').textContent='En la vista de demostración el reto no se guarda; funciona al correr el sistema.';return null}
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
-  const j=await r.json(); if(!r.ok){$('#lmsg').textContent=j.detail||'Error';return null} await load(); return j;
+/* ---------- Reto escalera manual (guardado en este navegador) ---------- */
+const LKEY='athena_nba_escalera_v1';
+const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LKEY))||{active:null,history:[]}}catch(e){return {active:null,history:[]}}};
+const lsSet=v=>{try{localStorage.setItem(LKEY,JSON.stringify(v))}catch(e){$('#lmsg').textContent='Este navegador no permite guardar el reto (modo privado).'}};
+const RES=()=>window.RESULTS||S.results||{};
+const legKey=l=>`${l.game_id}|${l.market}|${l.selection}|${l.player||''}`;
+function settleLadder(){
+  const st=lsGet(),a=st.active; if(!a)return st;
+  const step=a.steps.find(x=>!x.result); if(!step)return st;
+  const R=RES(); let price=1,done=true,lost=false;
+  step.legs.forEach(l=>{const r=R[legKey(l)];if(!r)done=false;else if(r==='loss')lost=true;else if(r==='win')price*=l.price;});
+  if(lost){step.result='loss';a.status='perdido';a.bank=0;a.ended=localToday();st.history.unshift(a);st.active=null;}
+  else if(done){step.result='win';step.paid=+price.toFixed(3);a.bank=+(step.stake*price).toFixed(2);a.step+=1;
+    if(a.step>=a.goal){a.status='completado';a.ended=localToday();st.history.unshift(a);st.active=null;}}
+  lsSet(st);return st;
+}
+function allOptions(){
+  const snaps=PUB?Object.values(PUB):[S];const now=Date.now(),out=[];
+  snaps.filter(x=>x&&x.ladder&&x.date>=localToday()).sort((a,b)=>a.date<b.date?-1:1).forEach(x=>{const sg=x.ladder.suggest;const seen=new Set();
+    [['simple',sg.singles||[]],['combinada',sg.combos2||[]]].forEach(([grp,list])=>list.forEach(o=>{const k=o.legs.map(legKey).join('+');if(seen.has(k))return;seen.add(k);
+      const open=o.legs.every(l=>!l.start_time||new Date(l.start_time).getTime()>now);out.push({...o,date:x.date,open,grp});}));});
+  const pick=g=>out.filter(o=>o.grp===g).sort((a,b)=>(b.qualifies-a.qualifies)||(b.score-a.score));
+  return [...pick('simple').slice(0,6),...pick('combinada').slice(0,8)];
 }
 function renderLadder(){
-  const st=S.ladder.state, a=st.active, sg=S.ladder.suggest;
-  $('#lstate').innerHTML=a?`<div class="kpis"><div class="kpi"><span class="num">${esc(a.step)} / ${esc(a.goal_steps)}</span><span class="small muted">pasos superados</span></div><div class="kpi"><span class="num">$${esc(a.bank.toFixed(2))}</span><span class="small muted">saldo actual</span></div><div class="kpi"><span class="num">$${esc(a.stake.toFixed(2))}</span><span class="small muted">inversión inicial</span></div></div>
-   ${(st.steps||[]).map(s=>`<div class="leg"><span>Paso ${esc(s.step)} · ${esc(s.date)} · ${s.legs.map(l=>esc(l.label)).join(' + ')}</span><b>${esc(s.price)} ${s.result==='win'?'✓':s.result==='loss'?'✗':'· pendiente'}</b></div>`).join('')}
-   ${PUB?'':'<button id="cash" style="margin-top:10px">Retirarme con el saldo actual</button>'}`:`<p class="muted">No hay reto activo${st.last?` (último: ${esc(st.last.status)}, ${esc(st.last.step)} pasos)`:''}.</p>`;
-  $('#cash')?.addEventListener('click',()=>post('/api/ladder/cashout'));
-  const r=sg.rules; $('#lrules').textContent=`Reglas: momio total entre ${r.min_price} y ${r.max_price}; prob. conservadora del paso ≥ ${(r.min_prob*100).toFixed(0)} %; valor esperado ≥ 0; confianza ≥ ${r.min_conf} en simples y ≥ ${r.leg_min_conf} en cada selección de una combinada; hasta ${r.max_legs} selecciones de partidos distintos. Las líneas alternativas aparecen como "Hándicap alternativo".`;
-  const all=[];
-  const card=o=>{all.push(o);const i=all.length-1;return `<div class="alt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${o.qualifies?'<span class="pos">Cumple las reglas</span>':'No cumple'} · momio ${esc(o.price.toFixed(2))} · prob. ${pct(o.prob)} · conservadora ${pct(o.conservative)} · valor ${(o.ev*100).toFixed(1)} %</b>${o.qualifies&&a&&!PUB?`<button class="pri" data-i="${i}">Registrar como paso</button>`:''}</div>${o.why&&o.why.length?`<div class="small neg">${o.why.map(esc).join(' · ')}</div>`:''}${o.legs.map(legHTML).join('')}</div>`};
-  $('#lsingles').innerHTML=(sg.singles||[]).map(card).join('')||'<p class="small muted">No hay selecciones simples cerca de 1.30 con momio disponible.</p>';
-  $('#lcombos').innerHTML=(sg.combos2||[]).map(card).join('')||`<p class="small muted">No hay combinadas de 2 en rango: se necesitan favoritos de momio 1.08-1.20 con prob. conservadora de al menos ${(r.leg_min_prob*100-4).toFixed(0)} % en partidos distintos (${esc(sg.leg_pool??0)} selecciones aptas hoy).</p>`;
-  $('#lcombos3').innerHTML=(sg.combos3||[]).length?`<h3 style="font-size:22px;margin-top:16px">Combinadas de 3 selecciones</h3>${sg.combos3.map(card).join('')}`:'';
-  document.querySelectorAll('#v-escalera button[data-i]').forEach(b=>b.addEventListener('click',()=>post('/api/ladder/place',{date:S.date,legs:all[+b.dataset.i].legs})));
-  const p=sg.best?sg.best.conservative:.8; $('#survnote').textContent=`Con una probabilidad por paso de ${pct(p)} (la del paso sugerido, o 80 % de referencia). Inversión de referencia: $100.`;
-  $('#surv tbody').innerHTML=S.ladder.survival.filter(x=>[1,2,3,4,5,6,8,10,12].includes(x.steps)).map(x=>`<tr><td>${x.steps}</td><td class="r">${pct(x.survival)}</td><td class="r">$${x.bank.toFixed(2)}</td></tr>`).join('');
+  const st=settleLadder(),a=st.active,opts=allOptions();
+  const pending=a&&a.steps.find(x=>!x.result);
+  $('#lstart').style.display=a?'none':'flex';
+  $('#lstate').innerHTML=a?`<div class="kpis"><div class="kpi"><span class="num">${a.step} / ${a.goal}</span><span class="small muted">pasos superados</span></div><div class="kpi"><span class="num">$${a.bank.toFixed(2)}</span><span class="small muted">saldo actual</span></div><div class="kpi"><span class="num">$${a.stake.toFixed(2)}</span><span class="small muted">inversión inicial</span></div></div>
+    ${a.steps.map((x,i)=>`<div class="leg"><span>Paso ${i+1} · ${esc(x.date)} · ${x.legs.map(l=>esc(l.label)).join(' + ')}</span><b>${esc(x.price.toFixed(2))} ${x.result==='win'?'✓':x.result==='loss'?'✗':'· pendiente'}</b></div>`).join('')}
+    <div class="filters" style="margin-top:12px">${pending?'<span class="small muted">Hay un paso en juego; podrás decidir cuando se liquide.</span>':a.step>0?`<button class="pri" id="lcash">Terminar y cobrar $${a.bank.toFixed(2)}</button>`:''}<button id="lquit">Abandonar reto</button></div>`
+    :`<p class="muted">No tienes un reto activo.</p>${st.history.length?`<p class="small muted">Últimos retos: ${st.history.slice(0,5).map(h=>`${esc(h.status)} en el paso ${h.step} con $${(+h.bank).toFixed(2)} (${esc(h.ended||'')})`).join(' · ')}</p>`:''}`;
+  $('#lcash')?.addEventListener('click',()=>{const s2=lsGet();if(!s2.active)return;s2.active.status='cobrado';s2.active.ended=localToday();s2.history.unshift(s2.active);s2.active=null;lsSet(s2);renderLadder();renderTiles();});
+  $('#lquit')?.addEventListener('click',()=>{const s2=lsGet();if(!s2.active)return;s2.active.status='abandonado';s2.active.ended=localToday();s2.history.unshift(s2.active);s2.active=null;lsSet(s2);renderLadder();renderTiles();});
+  const r=S.ladder.suggest.rules;
+  $('#lrules').textContent=`Reglas del sistema: simples con momio entre ${r.min_price} y ${r.max_price}, combinadas de 2 entre ${r.combo_min_price??1.2} y ${r.combo_max_price??1.3}; prob. conservadora ≥ ${(r.min_prob*100).toFixed(0)} %; valor esperado ≥ 0; hasta ${r.max_legs} selecciones de partidos distintos. Las opciones que no cumplen se muestran para que decidas con información completa.`;
+  const optCard=(o,i)=>`<div class="alt card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${o.qualifies?'<span class="pos">Cumple las reglas</span>':'<span class="neg">No cumple</span>'} · ${esc(o.date)} · momio ${esc(o.price.toFixed(2))} · prob. ${pct(o.prob)} · conservadora ${pct(o.conservative)} · valor ${(o.ev*100).toFixed(1)} %</b>
+    ${a&&!pending?(o.open?`<button class="${o.qualifies?'pri':''}" data-o="${i}">${o.qualifies?'Aceptar este paso':'Aceptar de todos modos'}</button>`:'<span class="small muted">Ya empezó</span>'):''}</div>
+    ${o.why&&o.why.length?`<div class="small neg">${o.why.map(esc).join(' · ')}</div>`:''}${o.legs.map(legHTML).join('')}</div>`;
+  const grp=(g,t,note)=>{const L=opts.map((o,i)=>[o,i]).filter(([o])=>o.grp===g);return `<h3 style="font-size:22px;margin:18px 0 6px">${t}</h3><div class="small muted" style="margin-bottom:6px">${note}</div>`+(L.map(([o,i])=>optCard(o,i)).join('')||'<div class="card"><p class="muted">Sin opciones en este rango hoy ni el próximo día con partidos.</p></div>')};
+  const rr=S.ladder.suggest.rules;
+  $('#lopts').innerHTML=grp('simple','Selecciones simples',`Momio entre ${rr.min_price} y ${rr.max_price}.`)+grp('combinada','Combinadas de 2 selecciones',`Momio total entre ${rr.combo_min_price??1.2} y ${rr.combo_max_price??1.3}, de partidos distintos; la probabilidad conjunta es el producto de ambas.`);
+  document.querySelectorAll('#lopts button[data-o]').forEach(b=>b.addEventListener('click',()=>{const o=opts[+b.dataset.o];const s2=lsGet();if(!s2.active)return;
+    s2.active.steps.push({date:o.date,legs:o.legs.map(l=>({game_id:l.game_id,market:l.market,selection:l.selection,player:l.player||'',price:l.price,label:l.label})),price:o.price,prob:o.prob,stake:s2.active.bank,result:null});
+    lsSet(s2);$('#lmsg').textContent=`Paso aceptado: ${o.legs.map(l=>l.label).join(' + ')} a ${o.price.toFixed(2)}. Haz tu apuesta en tu casa de apuestas con el momio igual o mayor.`;renderLadder();renderTiles();}));
+  renderSurv(a);
 }
-$('#lstart').addEventListener('submit',e=>{e.preventDefault();post('/api/ladder/start',{stake:+$('#lstake').value,goal_steps:+$('#lgoal').value})});
+$('#lstart').addEventListener('submit',e=>{e.preventDefault();const stake=+$('#lstake').value,goal=+$('#lgoal').value;if(!(stake>0&&goal>0))return;
+  const st=lsGet();st.active={started:localToday(),stake,bank:stake,goal,step:0,status:'activo',steps:[]};lsSet(st);$('#lmsg').textContent='Reto iniciado. Elige y acepta tu primer paso abajo.';renderLadder();renderTiles();});
+
+/* Tabla de supervivencia del reto: todos los pasos, con los ganados marcados */
+const TARGET=1.30;
+function renderSurv(a){
+  const p=S.ladder.suggest.best?S.ladder.suggest.best.conservative:.8;
+  const stake=a?a.stake:(+$('#lstake').value||100), goal=a?a.goal:Math.max(1,Math.min(60,+$('#lgoal').value||10));
+  const steps=a?a.steps:[], won=a?a.step:0, pend=steps.find(x=>!x.result);
+  let bank=stake;const rows=[];
+  for(let k=1;k<=goal;k++){
+    const st=steps[k-1];let estado,momio,prob,cls='';
+    if(st&&st.result==='win'){bank=+(st.stake*(st.paid||st.price)).toFixed(2);estado='✓ Ganado';momio=st.paid||st.price;prob=1;cls='won'}
+    else if(st&&!st.result){momio=st.price;bank=+(st.stake*st.price).toFixed(2);estado='En juego';prob=p;cls='live'}
+    else if(st&&st.result==='loss'){estado='✗ Perdido';momio=st.price;prob=0;cls='lost'}
+    else{momio=TARGET;bank=+(bank*TARGET).toFixed(2);const ahead=k-won;prob=Math.pow(p,ahead);estado=ahead===1&&!pend?'Siguiente':'Por jugar'}
+    rows.push(`<tr class="${cls}"><td>${k}</td><td>${estado}</td><td class="r">${(+momio).toFixed(2)}</td><td class="r">${cls==='won'?'—':pct(prob)}</td><td class="r">$${bank.toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2})}</td></tr>`);
+  }
+  $('#surv tbody').innerHTML=rows.join('');
+  $('#survnote').textContent=a?`Tu reto: $${stake.toFixed(2)} a ${goal} pasos. Los pasos ganados usan su momio real; los que faltan, el objetivo de ${TARGET.toFixed(2)}. La probabilidad es de llegar a ese paso desde donde vas, con ${pct(p)} por paso (la del mejor paso del día, o 80 % de referencia).`
+    :`Vista previa con $${stake.toFixed(2)} y ${goal} pasos a momio ${TARGET.toFixed(2)}, con ${pct(p)} por paso (la del mejor paso del día, o 80 % de referencia). Cambia los valores para recalcular.`;
+}
+['#lstake','#lgoal'].forEach(id=>$(id).addEventListener('input',()=>{if(!lsGet().active)renderSurv(null)}));
+
+/* ---------- Portada de tableros ---------- */
+const IC={picks:'<path d="M4 18V9M10 18V5M16 18v-6M22 18H2" stroke="currentColor" stroke-width="2" fill="none"/>',games:'<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7l3 2-1 4h-4l-1-4z" fill="currentColor"/>',
+ ladder:'<path d="M7 3v18M17 3v18M7 8h10M7 13h10M7 18h10" stroke="currentColor" stroke-width="2" fill="none"/>',progol:'<rect x="4" y="3" width="16" height="18" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 8h3M8 12h3M8 16h3M14 8h2M14 12h2M14 16h2" stroke="currentColor" stroke-width="2"/>',
+ ms:'<rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/>',models:'<path d="M3 20l6-8 4 4 8-11" stroke="currentColor" stroke-width="2" fill="none"/>',news:'<path d="M5 4h11v16H5zM16 8h3v12h-3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 8h5M8 12h5M8 16h3" stroke="currentColor" stroke-width="2"/>'};
+function renderTiles(){
+  const preds=S.games.flatMap(g=>g.predictions);const good=preds.filter(p=>['A+','A'].includes(p.grade)&&p.price).length;
+  const st=lsGet(),a=st.active;const best=S.ladder?.suggest?.best;
+  const cons=(S.backtest&&S.backtest.consensus)||null;
+  const T=[['picks','picks','Mejores pronósticos',good,`notas A/A+ con momio · ${S.date}`],
+    ['partidos','games','Partidos',S.games.length,(S.games.length?`fichas de consenso por mercado · ${S.date}`:'sin partidos')],
+    ['escalera','ladder','Reto escalera',a?`${a.step}/${a.goal}`:'—',a?`Saldo $${a.bank.toFixed(2)}${a.steps.some(x=>!x.result)?' · paso en juego':''}`:(best?`Sin reto · hoy hay opción a ${best.price.toFixed(2)}`:'Sin reto · hoy conviene saltar')],
+    ['modelos','models','Modelos y calibración',cons&&cons.brier!=null?(+cons.brier).toFixed(3):'—','Brier del consenso en ganador (menor es mejor)'],
+    ['noticias','news','Lesiones y noticias',(S.news_relevant||[]).length,(S.news_relevant&&S.news_relevant[0]?`${S.news_relevant[0].equipo}: ${S.news_relevant[0].headline}`:'sin bajas ni noticias relevantes hoy')]];
+  $('#tiles').innerHTML=T.map(t=>`<a class="tile" href="#${t[0]}"><span class="ic"><svg width="24" height="24" viewBox="0 0 24 24">${IC[t[1]]}</svg></span><h3>${esc(t[2])}</h3><span class="big">${esc(t[3])}</span><span class="small muted">${esc(t[4])}</span></a>`).join('');
+}
 
 function drawRel(){
   const s=svgEl('rel'),W=s.clientWidth,H=s.clientHeight,rel=S.backtest?.reliability||[];
@@ -297,11 +366,14 @@ function renderModels(){
   $('#recempty').textContent=(S.record||[]).length?'':'Aún no hay pronósticos liquidados. Se llenará solo conforme terminen los partidos.';
 }
 function renderNews(){
-  $('#inj tbody').innerHTML=(S.injuries||[]).map(i=>`<tr><td>${esc(i.team)}</td><td>${esc(i.player)}</td><td>${esc(i.status)}</td><td class="small">${esc(i.detail)}</td></tr>`).join('');
-  $('#news').innerHTML=(S.news||[]).map(n=>`<div class="leg" style="display:block"><b>${/^https:\/\//.test(n.link||'')?`<a href="${esc(n.link)}" style="color:var(--ink)">${esc(n.headline)}</a>`:esc(n.headline)}</b><div class="small muted">${esc(n.teams)} · ${esc((n.published||'').slice(0,10))}</div><div class="small">${esc(n.description)}</div></div>`).join('')||'<p class="muted">Sin noticias.</p>';
+  const R=S.news_relevant||[];
+  $('#newsnote').textContent=`Partidos del ${S.date}. Lesiones: jugadores en el reporte oficial con su impacto estimado en el margen (el modelo ya lo descuenta). Noticias: notas recientes sobre lesiones, sanciones, cambios de técnico o regresos de esos equipos; son enunciativas y el modelo no las incorpora.`;
+  const by={};R.forEach(n=>{(by[n.partido]=by[n.partido]||[]).push(n)});
+  $('#newsrel').innerHTML=Object.entries(by).map(([pt,ns])=>`<h3 style="font-size:20px;margin-top:14px">${esc(pt)}</h3>${ns.map(n=>`<div class="nw"><span class="tag ${n.efecto==='desventaja'?'neg':'pos'}">${n.tipo==='lesion'?'Baja / lesión':'Posible '+esc(n.efecto)}</span><div><div class="small muted">${badge(n.equipo)}${esc(n.equipo)} · ${esc(n.motivo)}${n.published?` · ${esc(n.published.slice(0,10))}`:''}</div><b>${/^https:\/\//.test(n.link||'')?`<a href="${esc(n.link)}" style="color:var(--ink)">${esc(n.headline)}</a>`:esc(n.headline)}</b><div class="small">${esc(n.description||'')}</div></div></div>`).join('')}`).join('')||'<p class="muted">Sin bajas con impacto ni noticias relevantes para los partidos de este día.</p>';
+  $('#news').innerHTML=((S.injuries||[]).length?`<h3 style="font-size:20px;margin-top:12px">Reporte de lesiones</h3>${S.injuries.map(i=>`<div class="small" style="padding:4px 0;border-top:1px solid var(--line)">${badge(i.team)}${esc(i.team)} · <b>${esc(i.player)}</b> · ${esc(i.status)} · ${esc(i.detail)}</div>`).join('')}<h3 style="font-size:20px;margin-top:16px">Noticias</h3>`:'')+(S.news||[]).map(n=>`<div class="leg" style="display:block"><b>${/^https:\/\//.test(n.link||'')?`<a href="${esc(n.link)}" style="color:var(--ink)">${esc(n.headline)}</a>`:esc(n.headline)}</b><div class="small muted">${esc(n.teams)} · ${esc((n.published||'').slice(0,10))}</div><div class="small">${esc(n.description)}</div></div>`).join('')||'<p class="muted">Sin noticias.</p>';
 }
 
-function route(){const h=(location.hash||'#picks').slice(1);document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+h));document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));if(!document.querySelector('.view.on'))$('#v-picks').classList.add('on');if(S){drawRel()}}
+function route(){const h=(location.hash||'#inicio').slice(1);let found=false;document.querySelectorAll('.view').forEach(v=>{const on=v.id==='v-'+h;v.classList.toggle('on',on);found=found||on});if(!found)$('#v-inicio').classList.add('on');const home=!found||h==='inicio';$('#modbar').style.display=home?'none':'';document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));if(S){drawRel();drawStrip()}window.scrollTo(0,0)}
 addEventListener('hashchange',route);
 $('#date').value=DEMO?DEMO.date:(PUB?window.TODAY:localToday());
 $('#date').addEventListener('change',()=>{window._jumped=true;load()});

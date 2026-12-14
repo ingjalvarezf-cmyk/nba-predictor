@@ -41,6 +41,8 @@ def _leg(c):
 
 def _evaluate(combo):
     lo, hi = config.LADDER_MIN_PRICE, config.LADDER_MAX_PRICE
+    if len(combo) == 2:   # combinadas de 2: rango propio de momio total
+        lo, hi = config.LADDER_COMBO_MIN_PRICE, config.LADDER_COMBO_MAX_PRICE
     price = math.prod(c["price"] for c in combo)
     p_cal = math.prod(c["calibrated"] for c in combo)
     p_con = math.prod(c["conservative"] for c in combo)
@@ -69,16 +71,18 @@ def suggest(con, date, top=6):
     lo, hi = config.LADDER_MIN_PRICE, config.LADDER_MAX_PRICE
     singles = [_evaluate([r]) for r in cands if lo - 0.04 <= r["price"] <= hi + 0.05]
     # selecciones aptas para combinar: favoritas, con buena prob. conservadora y una por partido
-    legs = sorted([r for r in cands if 1.04 <= r["price"] <= hi / 1.04
-                   and r["conservative"] >= config.LADDER_LEG_MIN_PROB - 0.04],
-                  key=lambda r: -r["conservative"])[:30]
+    clo, chi = config.LADDER_COMBO_MIN_PRICE, config.LADDER_COMBO_MAX_PRICE
+    legs = sorted([r for r in cands if 1.03 <= r["price"] <= max(hi, chi) / 1.03
+                   and r["conservative"] >= config.LADDER_COMBO_LEG_MIN_PROB],
+                  key=lambda r: -r["conservative"])[:40]
     combos = {k: [] for k in range(2, config.LADDER_MAX_LEGS + 1)}
     for k in combos:
         for combo in itertools.combinations(legs, k):
             if len({c["game_id"] for c in combo}) < k:
                 continue      # mismo partido = selecciones correlacionadas
             price = math.prod(c["price"] for c in combo)
-            if lo - 0.03 <= price <= hi + 0.05:
+            rlo, rhi = (clo, chi) if k == 2 else (lo, hi)
+            if rlo - 0.01 <= price <= rhi + 0.01:
                 combos[k].append(_evaluate(list(combo)))
     for v in combos.values():
         v.sort(key=lambda s: -s["score"])
@@ -94,9 +98,9 @@ def suggest(con, date, top=6):
             reason = ("Ninguna opción cumple a la vez momio objetivo, probabilidad conservadora mínima, "
                       "confianza y valor esperado positivo. Recomendación: SALTAR el día y conservar el paso.")
     return {"date": date, "best": best, "alternatives": pool[:top], "skip_reason": reason,
-            "singles": singles[:top], "combos2": combos.get(2, [])[:top], "combos3": combos.get(3, [])[:3],
+            "singles": singles[:top], "combos2": combos.get(2, [])[:10], "combos3": combos.get(3, [])[:3],
             "leg_pool": len(legs),
-            "rules": {"min_price": lo, "max_price": hi, "min_prob": config.LADDER_MIN_PROB,
+            "rules": {"min_price": lo, "max_price": hi, "combo_min_price": clo, "combo_max_price": chi, "min_prob": config.LADDER_MIN_PROB,
                       "min_conf": config.LADDER_MIN_CONFIDENCE, "leg_min_conf": config.LADDER_LEG_MIN_CONF,
                       "leg_min_prob": config.LADDER_LEG_MIN_PROB, "max_legs": config.LADDER_MAX_LEGS}}
 

@@ -1,5 +1,6 @@
 """API web + tablero. Ejecutar: uvicorn app.api:app --host 0.0.0.0 --port 8000"""
 import json
+import re
 import logging
 import threading
 from pathlib import Path
@@ -24,7 +25,79 @@ def _start_scheduler():
         start()
 
 
-def snapshot(con, date):
+def results_map(con, days=21):
+    """Resultados de pronósticos liquidados (para liquidar la escalera guardada en el navegador)."""
+    rows = db.rows(con, """SELECT p.game_id, p.market, p.selection, p.player, p.result FROM predictions p
+                           JOIN games g ON g.id=p.game_id WHERE p.result IS NOT NULL AND g.date>=date('now', ?)""",
+                   (f"-{days} day",))
+    return {f"{r['game_id']}|{r['market']}|{r['selection']}|{r['player']}": r["result"] for r in rows}
+
+
+NEG = {"lesion": "lesión", "lesionado": "lesión", "injur": "lesión", "ruled out": "baja", "sidelined": "baja",
+       "out for": "baja", "doubt": "duda", "baja": "baja", "suspend": "sanción", "suspension": "sanción", "ban": "sanción",
+       "sancion": "sanción", "red card": "expulsión", "expuls": "expulsión", "sacked": "cambio de técnico", "sack": "cambio de técnico",
+       "fired": "cambio de técnico", "destitu": "cambio de técnico", "cesad": "cambio de técnico", "crisis": "crisis",
+       "illness": "enfermedad", "virus": "enfermedad", "hamstring": "lesión", "knee": "lesión", "ankle": "lesión",
+       "surgery": "lesión", "cirugia": "lesión", "rotation": "rotaciones", "rest players": "rotaciones"}
+POS = {"returns": "regreso", "return from": "regreso", "back in training": "regreso", "fit again": "regreso",
+       "boost": "refuerzo", "available again": "regreso", "recovered": "regreso", "regresa": "regreso",
+       "recupera": "regreso", "de alta": "regreso", "new manager": "nuevo técnico", "appointed": "nuevo técnico"}
+GENERIC = {"united", "city", "real", "club", "athletic", "sporting", "deportivo", "atletico", "inter", "borussia",
+           "olympique", "stade", "town", "rovers", "wanderers", "hotspur", "albion", "calcio", "femenil",
+           "state", "new", "los", "angeles", "san", "york", "golden", "trail"}
+
+
+def _plain(t):
+    import unicodedata
+    return unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+
+
+def relevant_news(con, games, days=5):
+    """Lesiones con impacto estimado de los equipos que juegan + noticias recientes que hablan de
+    lesiones, sanciones, cambios de técnico o regresos de esos equipos."""
+    items = []
+    for g in games:
+        ctx = db.get_meta(con, f"ctx:{g['id']}") or {}
+        for side, team in (("inj_list_home", g["home"]), ("inj_list_away", g["away"])):
+            for inj in ctx.get(side, []) or []:
+                if (inj.get("impact") or 0) >= 0.3:
+                    items.append({"game_id": g["id"], "partido": f"{g['away']} @ {g['home']}", "equipo": team,
+                                  "efecto": "desventaja", "motivo": f"lesión: {inj['status']} · −{inj['impact']} pts estimados",
+                                  "headline": f"{inj['player']} ({inj['status']})", "description": "", "link": None,
+                                  "published": None, "tipo": "lesion", "impacto": inj["impact"]})
+    items.sort(key=lambda x: (x["partido"], -x["impacto"]))
+    return items + _news_matches(con, games, days)
+
+
+def _news_matches(con, games, days=5):
+    """Noticias recientes que mencionan a un equipo de los partidos y que pueden mover el pronóstico
+    (lesiones, sanciones, cambios de técnico, regresos). Clasificación por palabras clave."""
+    if not games:
+        return []
+    news = db.rows(con, "SELECT * FROM news WHERE published>=date('now', ?) ORDER BY published DESC", (f"-{days} day",))
+    keys = []
+    for g in games:
+        for team in (g["home"], g["away"]):
+            toks = [t for t in _plain(team).replace(".", " ").split() if len(t) >= 4 and t not in GENERIC]
+            keys.append((g, team, _plain(team), max(toks, key=len) if toks else None))
+    out, seen = [], set()
+    for nw in news:
+        text = _plain(" ".join([nw.get("headline") or "", nw.get("description") or "", nw.get("teams") or ""]))
+        neg = sorted({v for k, v in NEG.items() if re.search(r"\b" + re.escape(k), text)})
+        pos = sorted({v for k, v in POS.items() if re.search(r"\b" + re.escape(k), text)})
+        if not neg and not pos:
+            continue
+        for g, team, full, tok in keys:
+            if (full in text or (tok and f" {tok}" in f" {text}")) and (nw["id"], g["id"]) not in seen:
+                seen.add((nw["id"], g["id"]))
+                out.append({"game_id": g["id"], "partido": f"{g['away']} @ {g['home']}", "equipo": team, "tipo": "noticia",
+                            "efecto": "desventaja" if neg else "ventaja", "motivo": ", ".join(neg or pos),
+                            "headline": nw["headline"], "description": nw["description"], "link": nw["link"],
+                            "published": nw["published"]})
+    return out[:40]
+
+
+def snapshot(con, date, with_results=True):
     games = db.rows(con, "SELECT * FROM games WHERE date=? ORDER BY start_time", (date,))
     preds = db.rows(con, """SELECT p.*, g.home, g.away FROM predictions p JOIN games g ON g.id=p.game_id
                             WHERE g.date=?""", (date,))
@@ -50,6 +123,8 @@ def snapshot(con, date):
         "backtest": db.get_meta(con, "backtest"), "ladder": {"suggest": lad_s, "state": lad_c,
                                                             "survival": ladder.survival_table(p_ref)},
         "record": record,
+        "news_relevant": relevant_news(con, games),
+        "results": results_map(con) if with_results else None,
         "injuries": db.rows(con, "SELECT * FROM injuries ORDER BY team"),
         "news": db.rows(con, "SELECT * FROM news ORDER BY published DESC LIMIT 30"),
         "meta": {"last_predict": db.get_meta(con, "last_predict"), "odds_quota": db.get_meta(con, "odds_quota"),
