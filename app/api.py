@@ -120,7 +120,7 @@ def snapshot(con, date, with_results=True):
         "date": date, "games": games, "next_date": nxt["d"] if nxt else None,
         "top": sorted([p for p in preds if p["price"] and p["calibrated"] >= 0.5], key=lambda p: (-p["confidence"], -(p["edge"] or 0)))[:25],
         "perf": perf, "calibration": db.rows(con, "SELECT * FROM calibration"),
-        "backtest": db.get_meta(con, "backtest"), "ladder": {"suggest": lad_s, "state": lad_c,
+        "backtest": db.get_meta(con, "backtest"), "props_backtest": db.get_meta(con, "props_backtest"), "ladder": {"suggest": lad_s, "state": lad_c,
                                                             "survival": ladder.survival_table(p_ref)},
         "record": record,
         "news_relevant": relevant_news(con, games),

@@ -45,3 +45,23 @@ def test_platt_identity():
 def test_canon():
     assert canon("Los Angeles Clippers") == "LA Clippers"
     assert canon("Philadelphia 76ers") == "Philadelphia 76ers"
+
+
+def test_props_names_and_probability():
+    from app.models.props_model import norm_name, p_over
+    assert norm_name("Jaren Jackson Jr.") == norm_name("Jaren Jackson")
+    assert norm_name("Nikola Jokić") == "nikola jokic"
+    proj = {"mean": 24.0, "sd": 7.0}
+    assert p_over(proj, 20.5) > 0.6 > p_over(proj, 27.5)
+    assert abs(p_over(proj, 24.0, cal=(0.9, 0.0)) - 0.5) < 1e-6
+
+
+def test_schedule_flags():
+    import pandas as pd
+    from app.features import schedule_flags
+    hist = pd.DataFrame({"date": ["2026-12-10", "2026-12-12", "2026-12-13"],
+                         "home": ["Boston Celtics", "LA Clippers", "Los Angeles Lakers"],
+                         "away": ["Utah Jazz", "Utah Jazz", "Utah Jazz"],
+                         "margin": [3, -4, 5], "home_score": [100, 96, 110], "away_score": [97, 100, 105]})
+    f = schedule_flags(hist, "Utah Jazz", "2026-12-14", "Boston Celtics")
+    assert f["b2b"] == 1 and f["g3in4"] == 1 and f["tz"] == 3

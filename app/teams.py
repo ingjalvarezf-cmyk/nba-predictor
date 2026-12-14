@@ -15,6 +15,16 @@ TEAMS = {
     "TOR": "Toronto Raptors", "UTAH": "Utah Jazz", "WSH": "Washington Wizards",
 }
 
+# Huso horario estándar (UTC) de cada sede, para medir el cambio de zona horaria por viaje
+TZ = {"Atlanta Hawks": -5, "Boston Celtics": -5, "Brooklyn Nets": -5, "Charlotte Hornets": -5,
+      "Chicago Bulls": -6, "Cleveland Cavaliers": -5, "Dallas Mavericks": -6, "Denver Nuggets": -7,
+      "Detroit Pistons": -5, "Golden State Warriors": -8, "Houston Rockets": -6, "Indiana Pacers": -5,
+      "LA Clippers": -8, "Los Angeles Lakers": -8, "Memphis Grizzlies": -6, "Miami Heat": -5,
+      "Milwaukee Bucks": -6, "Minnesota Timberwolves": -6, "New Orleans Pelicans": -6, "New York Knicks": -5,
+      "Oklahoma City Thunder": -6, "Orlando Magic": -5, "Philadelphia 76ers": -5, "Phoenix Suns": -7,
+      "Portland Trail Blazers": -8, "Sacramento Kings": -8, "San Antonio Spurs": -6, "Toronto Raptors": -5,
+      "Utah Jazz": -7, "Washington Wizards": -5}
+
 ALIASES = {
     "los angeles clippers": "LA Clippers",
     "la lakers": "Los Angeles Lakers",

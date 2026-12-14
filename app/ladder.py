@@ -16,7 +16,8 @@ from . import config, db
 def candidates(con, date):
     rows = db.rows(con, """SELECT p.*, g.home, g.away, g.start_time FROM predictions p JOIN games g ON g.id=p.game_id
                            WHERE g.date=? AND g.status='pre' AND p.price IS NOT NULL AND p.result IS NULL""", (date,))
-    return [r for r in rows if r["price"] > 1.01]
+    # los props de jugadores no entran a la escalera: varían más y su calibración es más débil
+    return [r for r in rows if r["price"] > 1.01 and not r["market"].startswith("player_")]
 
 
 def _label(r):

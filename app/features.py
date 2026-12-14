@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from . import config, db
+from .teams import TZ
 
 INJ_WEIGHT = {"out": 1.0, "doubtful": 0.75, "questionable": 0.4, "day-to-day": 0.3,
               "probable": 0.1, "suspension": 1.0}
@@ -49,26 +50,64 @@ def rest_days(hist: pd.DataFrame, team: str, date: str) -> int:
     return int(min((pd.Timestamp(date) - last).days - 1, 4))
 
 
+def schedule_flags(hist: pd.DataFrame, team: str, date: str, venue: str) -> dict:
+    """Descanso, 3 partidos en 4 noches y cambio de huso horario desde la sede anterior."""
+    tl = team_log(hist, team)
+    if tl.empty:
+        return {"rest": 3, "b2b": 0, "g3in4": 0, "tz": 0}
+    ts = pd.Timestamp(date)
+    dts = pd.to_datetime(tl["date"])
+    last = tl.iloc[-1]
+    rest = int(min((ts - pd.Timestamp(last["date"])).days - 1, 4))
+    n3 = int(((dts < ts) & (dts >= ts - pd.Timedelta(days=3))).sum())
+    tz = 0
+    if rest <= 2:
+        tz = abs(TZ.get(venue, -6) - TZ.get(last["home"], -6))
+    return {"rest": rest, "b2b": int(rest == 0), "g3in4": int(n3 >= 2), "tz": tz}
+
+
 def form(hist: pd.DataFrame, team: str, n=10) -> float:
     tl = team_log(hist, team).tail(n)
     return float(tl["m"].mean()) if len(tl) else 0.0
 
 
-def player_values(con, team: str, before: str, n_games=15) -> dict:
-    """Valor aproximado de cada jugador en puntos de margen (heurístico calibrable)."""
-    pb = db.rows(con, """SELECT pb.player, pb.minutes, pb.pts, pb.reb, pb.ast FROM player_box pb
-                          JOIN games g ON g.id=pb.game_id
-                          WHERE pb.team=? AND g.date<? ORDER BY g.date DESC LIMIT ?""",
-                 (team, before, n_games * 14))
-    if not pb:
+def rotation(con, team: str, before: str, n_games=10) -> dict:
+    """Jugadores regulares del equipo: jugaron al menos la mitad de los últimos 10 partidos con
+    15+ minutos de promedio y aparecieron en alguno de los últimos 3 (los que llevan semanas fuera
+    ya están reflejados en los ratings y no se cuentan otra vez)."""
+    gids = [r["id"] for r in db.rows(con, """SELECT id FROM games WHERE status='post' AND date<?
+                                             AND (home=? OR away=?) ORDER BY date DESC LIMIT ?""",
+                                     (before, team, team, n_games))]
+    if len(gids) < 5:
         return {}
-    df = pd.DataFrame(pb)
-    agg = df.groupby("player").agg(min=("minutes", "mean"), pts=("pts", "mean"),
-                                   reb=("reb", "mean"), ast=("ast", "mean"), gp=("pts", "size"))
-    # producción por encima de un reemplazo (~60 % de su producción en esos minutos)
-    prod = agg.pts + 0.7 * agg.ast + 0.35 * agg.reb
-    val = 0.4 * prod * (agg["min"] / 36).clip(upper=1.1) * 0.55
-    return val.to_dict()
+    q = ",".join("?" * len(gids))
+    pb = db.rows(con, f"""SELECT game_id, player, minutes, pts, reb, ast FROM player_box
+                          WHERE team=? AND minutes>0 AND game_id IN ({q})""", (team, *gids))
+    recent = {r["player"] for r in pb if r["game_id"] in gids[:3]}
+    agg = {}
+    for r in pb:
+        a = agg.setdefault(r["player"], [0, 0.0, 0.0])
+        a[0] += 1
+        a[1] += r["minutes"]
+        a[2] += r["pts"] + 0.7 * r["ast"] + 0.35 * r["reb"]
+    return {p: {"mpg": m / gp, "vpg": v / gp} for p, (gp, m, v) in agg.items()
+            if gp >= 0.5 * len(gids) and m / gp >= 15 and p in recent}
+
+
+def player_values(con, team: str, before: str, n_games=10) -> dict:
+    """Puntos de margen que pierde el equipo si falta cada regular (coeficiente calibrado con
+    ausencias reales en el backtest)."""
+    k = ctx_coefs(con)["abs"]
+    return {p: k * v["vpg"] for p, v in rotation(con, team, before, n_games).items()}
+
+
+CTX_DEFAULT = {"abs": 0.115, "g3": -0.5, "tz": -0.85}
+
+
+def ctx_coefs(con) -> dict:
+    c = dict(CTX_DEFAULT)
+    c.update(db.get_meta(con, "ctx_coefs") or {})
+    return c
 
 
 def injury_impact(con, team: str, before: str) -> tuple[float, list]:
@@ -84,15 +123,24 @@ def injury_impact(con, team: str, before: str) -> tuple[float, list]:
     return total, sorted(out, key=lambda x: -x["impact"])
 
 
+def rest_adjust(sh: dict, sa: dict, coefs: dict) -> float:
+    """Ajuste al margen local por calendario: descanso (regla fija), 3 en 4 noches y huso horario."""
+    base = (-1.6 if sh["rest"] == 0 else 0) - (-1.6 if sa["rest"] == 0 else 0) \
+        + 0.3 * float(np.clip(sh["rest"] - sa["rest"], -2, 2))
+    return base + coefs["g3"] * (sh["g3in4"] - sa["g3in4"]) + coefs["tz"] * (sh["tz"] - sa["tz"])
+
+
 def game_context(con, hist, home, away, date):
-    rh, ra = rest_days(hist, home, date), rest_days(hist, away, date)
+    coefs = ctx_coefs(con)
+    sh, sa = schedule_flags(hist, home, date, home), schedule_flags(hist, away, date, home)
     ih, inj_h = injury_impact(con, home, date)
     ia, inj_a = injury_impact(con, away, date)
-    rest_adj = (-1.6 if rh == 0 else 0) - (-1.6 if ra == 0 else 0) + 0.3 * np.clip(rh - ra, -2, 2)
+    rest_adj = rest_adjust(sh, sa, coefs)
     n_h = len(team_log(hist, home)) if len(hist) else 0
     n_a = len(team_log(hist, away)) if len(hist) else 0
     return {
-        "rest_home": rh, "rest_away": ra, "rest_adj": float(rest_adj),
+        "rest_home": sh["rest"], "rest_away": sa["rest"], "rest_adj": float(rest_adj),
+        "g3in4_home": sh["g3in4"], "g3in4_away": sa["g3in4"], "tz_home": sh["tz"], "tz_away": sa["tz"],
         "inj_home": ih, "inj_away": ia, "inj_adj": float(ia - ih),
         "inj_list_home": inj_h, "inj_list_away": inj_a,
         "form_home": form(hist, home), "form_away": form(hist, away),

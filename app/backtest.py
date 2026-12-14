@@ -2,7 +2,6 @@
 se predice y se compara con el resultado. Aprende pesos (Brier), la pendiente del modelo
 difuso y la calibración del consenso; también produce la curva de confiabilidad."""
 import datetime as dt
-import math
 
 import numpy as np
 import pandas as pd
@@ -12,37 +11,116 @@ from .models.fuzzy import FuzzyGameModel
 from .models.stat_models import Efficiency, Elo, RidgeOD
 
 
-def run(con, start=None, end=None, refit_every=7, warmup=150):
+def _absences(con, team, d, gid, cache):
+    """Valor (sin escalar) de los regulares que no jugaron ese partido: ausencias reales."""
+    key = (team, d)
+    if key not in cache:
+        cache[key] = features.rotation(con, team, d)
+    played = {r["player"] for r in db.rows(con, "SELECT player FROM player_box WHERE game_id=? AND team=? AND minutes>0",
+                                           (gid, team))}
+    if not played:          # sin box score: no se sabe quién faltó
+        return 0.0
+    return float(sum(v["vpg"] for p, v in cache[key].items() if p not in played))
+
+
+def _walk(con, hist_all, dates, warmup, refit_every, half_life=None):
+    """Predicciones walk-forward sin ajustes de contexto (se agregan después con coeficientes
+    aprendidos). Devuelve una fila por partido con márgenes, totales y variables de contexto."""
+    from . import config
+    keep = config.DECAY_HALF_LIFE_DAYS
+    if half_life:
+        config.DECAY_HALF_LIFE_DAYS = half_life
+    recs, models, last_fit, cache = [], None, None, {}
+    try:
+        for d in dates:
+            hist = hist_all[hist_all.date < d]
+            if len(hist) < warmup:
+                continue
+            if models is None or (pd.Timestamp(d) - pd.Timestamp(last_fit)).days >= refit_every:
+                models = (Elo().fit(hist), RidgeOD().fit(hist, d), Efficiency().fit(hist, d))
+                last_fit = d
+            elo, rid, eff = models
+            for g in hist_all[hist_all.date == d].itertuples():
+                dr, de, dl = rid.predict(g.home, g.away, 0.0), eff.predict(g.home, g.away, 0.0), \
+                    elo.predict(g.home, g.away, 0.0)
+                sh = features.schedule_flags(hist, g.home, d, g.home)
+                sa = features.schedule_flags(hist, g.away, d, g.home)
+                recs.append({"date": d, "y": float(g.margin > 0), "margin": g.margin, "total": g.total,
+                             "m_elo": dl.margin, "s_elo": dl.sd_m, "m_ratings": dr.margin, "s_ratings": dr.sd_m,
+                             "m_eff": de.margin if de else np.nan, "s_eff": de.sd_m if de else np.nan,
+                             "t_ratings": dr.total, "t_eff": de.total if de else np.nan,
+                             "fd": features.form(hist, g.home) - features.form(hist, g.away),
+                             "rh": sh["rest"], "ra": sa["rest"],
+                             "rest0": features.rest_adjust(sh, sa, {"g3": 0, "tz": 0}),
+                             "g3": sh["g3in4"] - sa["g3in4"], "tz": sh["tz"] - sa["tz"],
+                             "absd": (_absences(con, g.away, d, g.id, cache) - _absences(con, g.home, d, g.id, cache))
+                             if warmup is not None else 0.0})
+    finally:
+        config.DECAY_HALF_LIFE_DAYS = keep
+    return pd.DataFrame(recs)
+
+
+def fit_ctx(df):
+    """Coeficientes de contexto por ridge sin intercepto sobre el residuo del margen
+    (después de la regla fija de descanso). Se acotan a rangos razonables."""
+    base = df[["m_ratings", "m_eff"]].mean(axis=1) + df.rest0
+    r = (df.margin - base).to_numpy()
+    X = np.c_[df.absd, df.g3, df.tz]
+    w = np.linalg.solve(X.T @ X + 50 * np.eye(3), X.T @ r)
+    return {"abs": float(np.clip(w[0], 0.0, 0.25)), "g3": float(np.clip(w[1], -2.0, 0.0)),
+            "tz": float(np.clip(w[2], -1.5, 0.0))}
+
+
+def tune_half_life(con, hist_all, candidates=(45, 70, 100), days=240):
+    """Vida media de los ratings: se elige la que da menor Brier en los últimos `days` días."""
+    end = hist_all.date.max()
+    start = (pd.Timestamp(end) - pd.Timedelta(days=days)).strftime("%Y-%m-%d")
+    dates = [d for d in sorted(hist_all.date.unique()) if d >= start]
+    res = {}
+    for hl in candidates:
+        df = _walk(con, hist_all, dates, 150, 14, hl)
+        if df.empty:
+            continue
+        m = df[["m_ratings", "m_eff"]].mean(axis=1) + df.rest0
+        p = _phi(m / df.s_ratings)
+        res[hl] = round(float(np.mean((p - df.y) ** 2)), 5)
+    if res:
+        best = min(res, key=res.get)
+        db.set_meta(con, "decay_half_life", best)
+        db.set_meta(con, "half_life_scores", res)
+        return best, res
+    return None, res
+
+
+def run(con, start=None, end=None, refit_every=7, warmup=150, tune=None):
+    from . import config
     hist_all = features.load_history(con, "9999-12-31")
     if len(hist_all) < warmup + 50:
         return {"error": f"Se necesitan al menos {warmup + 50} partidos terminados (hay {len(hist_all)})."}
+    # la vida media se re-evalúa una vez por semana (o si se pide)
+    last = db.get_meta(con, "half_life_tuned")
+    if tune or (tune is None and (not last or (dt.date.today() - dt.date.fromisoformat(last)).days >= 7)):
+        tune_half_life(con, hist_all)
+        db.set_meta(con, "half_life_tuned", dt.date.today().isoformat())
+    hl = db.get_meta(con, "decay_half_life") or config.DECAY_HALF_LIFE_DAYS
     dates = sorted(hist_all.date.unique())
     dates = [d for d in dates if (start is None or d >= start) and (end is None or d <= end)]
-    recs, models, last_fit = [], None, None
+    df = _walk(con, hist_all, dates, warmup, refit_every, hl)
+    if df.empty:
+        return {"error": "Sin datos para evaluar"}
+    coefs = fit_ctx(df)
+    db.set_meta(con, "ctx_coefs", coefs)
+    df["adj"] = df.rest0 + coefs["g3"] * df.g3 + coefs["tz"] * df.tz + coefs["abs"] * df.absd
+    for m, s in (("elo", "s_elo"), ("ratings", "s_ratings"), ("efficiency", "s_eff")):
+        col = {"elo": "m_elo", "ratings": "m_ratings", "efficiency": "m_eff"}[m]
+        df[col] = df[col] + df.adj
+        df[m] = _phi(df[col] / df[s])
     fz = FuzzyGameModel()
-    for d in dates:
-        hist = hist_all[hist_all.date < d]
-        if len(hist) < warmup:
-            continue
-        if models is None or (pd.Timestamp(d) - pd.Timestamp(last_fit)).days >= refit_every:
-            models = (Elo().fit(hist), RidgeOD().fit(hist, d), Efficiency().fit(hist, d))
-            last_fit = d
-        elo, rid, eff = models
-        for g in hist_all[hist_all.date == d].itertuples():
-            rest_adj = 0.0
-            rh, ra = features.rest_days(hist, g.home, d), features.rest_days(hist, g.away, d)
-            rest_adj = (-1.6 if rh == 0 else 0) - (-1.6 if ra == 0 else 0) + 0.3 * np.clip(rh - ra, -2, 2)
-            dr, de, dl = rid.predict(g.home, g.away, rest_adj), eff.predict(g.home, g.away, rest_adj), \
-                elo.predict(g.home, g.away, rest_adj)
-            base = np.mean([x.margin - rest_adj for x in (dr, de) if x is not None])
-            fd = features.form(hist, g.home) - features.form(hist, g.away)
-            _, adv, _ = fz.predict(base, fd, rh - ra, 0.0)
-            recs.append({"date": d, "y": float(g.margin > 0), "margin": g.margin, "total": g.total,
-                         "elo": dl.p_home_win(), "ratings": dr.p_home_win(),
-                         "efficiency": de.p_home_win() if de else np.nan, "adv": adv,
-                         "m_elo": dl.margin, "m_ratings": dr.margin, "m_eff": de.margin if de else np.nan,
-                         "t_ratings": dr.total, "t_eff": de.total if de else np.nan})
-    df = pd.DataFrame(recs)
+    advs = []
+    for r in df.itertuples():
+        base = np.nanmean([r.m_ratings - r.adj, r.m_eff - r.adj])
+        advs.append(fz.predict(base, r.fd, r.rh - r.ra, coefs["abs"] * r.absd)[1])
+    df["adv"] = advs
     if df.empty:
         return {"error": "Sin datos para evaluar"}
     # pendiente óptima del modelo difuso (búsqueda en malla por log-loss)
@@ -94,8 +172,15 @@ def run(con, start=None, end=None, refit_every=7, warmup=150):
     out["total_mae"] = {"ratings": round(float(np.mean(np.abs(df.t_ratings - df.total))), 2),
                         "efficiency": round(float(np.nanmean(np.abs(df.t_eff - df.total))), 2)}
     out["fuzzy_k"] = best_k
+    out["ctx_coefs"] = {k: round(v, 3) for k, v in coefs.items()}
+    out["half_life"] = hl
     out.update(spread_total_calibration(con, df, now))
     db.set_meta(con, "backtest", out)
+    try:                                  # props de jugadores: ajuste y backtest propios
+        from .models import props_model
+        out["props"] = props_model.fit(con, "pts")
+    except Exception as e:                # nunca debe tumbar el backtest de partidos
+        out["props"] = {"error": str(e)[:200]}
     return out
 
 

@@ -1,11 +1,9 @@
 """Modelo de mercado (probabilidad implícita sin margen) y modelo de props de jugadores."""
-import math
 from collections import defaultdict
 
 import numpy as np
 
 from .. import db
-from .stat_models import phi
 
 
 # ------------------------------------------------------------------ mercado
@@ -46,32 +44,24 @@ def fair_prob(entries_a, entries_b, line_a, mirror=False):
     return float(np.median(probs))
 
 
+def line_move(con, game_id, home, away):
+    """Movimiento desde la apertura: hándicap del local y prob. sin margen del local."""
+    out = {}
+    for tbl, key in (("odds_open", "open"), ("odds", "now")):
+        sp = [r["point"] for r in db.rows(con, f"SELECT point FROM {tbl} WHERE game_id=? AND market='spreads' AND outcome=?",
+                                          (game_id, home)) if r["point"] is not None]
+        bk = {}
+        for r in db.rows(con, f"SELECT book, outcome, price FROM {tbl} WHERE game_id=? AND market='h2h'", (game_id,)):
+            bk.setdefault(r["book"], {})[r["outcome"]] = r["price"]
+        ps = [devig_pair(b[home], b[away])[0] for b in bk.values() if home in b and away in b]
+        out[key] = {"spread": round(float(np.median(sp)), 1) if sp else None,
+                    "p_home": round(float(np.mean(ps)), 3) if ps else None}
+    o, n = out["open"], out["now"]
+    if o["spread"] is None or n["spread"] is None:
+        return None
+    return {"spread_open": o["spread"], "spread_now": n["spread"], "spread_move": round(n["spread"] - o["spread"], 1),
+            "p_open": o["p_home"], "p_now": n["p_home"]}
+
+
 # ------------------------------------------------------------------ props
 STAT = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "ast", "player_threes": "fg3m"}
-
-
-def player_projection(con, player, stat, before, n=15, opp_factor=1.0):
-    rows = db.rows(con, f"""SELECT pb.{stat} v, pb.minutes m FROM player_box pb JOIN games g ON g.id=pb.game_id
-                            WHERE pb.player=? AND g.date<? AND pb.minutes>0 ORDER BY g.date DESC LIMIT ?""",
-                   (player, before, n))
-    if len(rows) < 5:
-        return None
-    v = np.array([r["v"] for r in rows], float)
-    m = np.array([r["m"] for r in rows], float)
-    w = 0.88 ** np.arange(len(v))                       # más peso a lo reciente
-    rate = np.sum(v * w) / np.sum(m * w)                # producción por minuto
-    mins = np.sum(m[:5] * w[:5]) / np.sum(w[:5])        # minutos recientes
-    mean = rate * mins * opp_factor
-    sd = max(float(np.sqrt(np.average((v - np.average(v, weights=w)) ** 2, weights=w))), math.sqrt(max(mean, 0.5)))
-    return {"mean": float(mean), "sd": sd, "n": len(v), "mins": float(mins)}
-
-
-def p_over(proj, line, stat):
-    if proj is None:
-        return None
-    if stat in ("fg3m", "ast") and proj["mean"] < 8:   # conteos bajos: Poisson
-        lam = proj["mean"]
-        k = math.floor(line)
-        cdf = sum(math.exp(-lam) * lam ** i / math.factorial(i) for i in range(k + 1))
-        return 1 - cdf
-    return 1 - phi((line - proj["mean"]) / proj["sd"])

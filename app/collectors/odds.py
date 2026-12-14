@@ -50,6 +50,9 @@ def _store(con, gid, ev, now):
                     "game_id": gid, "book": bk["key"], "market": m["key"],
                     "outcome": outcome, "player": player,
                     "point": o.get("point"), "price": o.get("price"), "updated": now})
+                if m["key"] in ("h2h", "spreads", "totals"):   # primera línea vista (apertura)
+                    con.execute("INSERT OR IGNORE INTO odds_open VALUES (?,?,?,?,?,?,?,?)",
+                                (gid, bk["key"], m["key"], outcome, player, o.get("point"), o.get("price"), now))
 
 
 def collect_odds(con):
@@ -74,20 +77,66 @@ def collect_odds(con):
     return n
 
 
+def _reserve(con, per_day):
+    """Créditos a guardar para lo que resta del mes (que no falten momios de partido)."""
+    today = dt.date.today()
+    nxt = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    return config.ODDS_MIN_REMAINING + (nxt - today).days * per_day
+
+
+def _interest(con, gid, home, away):
+    """Partidos más parejos primero: los titulares juegan minutos completos (sin paliza)."""
+    best = {}
+    for o in db.rows(con, "SELECT book, outcome, price FROM odds WHERE game_id=? AND market='h2h'", (gid,)):
+        best.setdefault(o["book"], {})[o["outcome"]] = o["price"]
+    from ..models.market_props import devig_pair
+    ps = [devig_pair(b[home], b[away])[0] for b in best.values() if home in b and away in b]
+    return abs(sum(ps) / len(ps) - 0.5) if ps else None
+
+
 def collect_props(con, date: dt.date):
-    """Props por partido (1 llamada por partido; cuidado con la cuota)."""
+    """Props de jugadores (plan gratis: solo puntos). Se eligen hasta PROPS_MAX_GAMES partidos
+    del día (los más parejos) y cada uno se consulta UNA vez, en las horas previas al inicio,
+    cuando las líneas ya están publicadas y se conocen las bajas. 1 crédito por partido."""
     if not (config.ODDS_API_KEY and config.PROPS_ENABLED):
         return 0
+    d = date.isoformat()
+    games = db.rows(con, "SELECT id, home, away, start_time FROM games WHERE date=? AND status='pre'", (d,))
+    pick = db.get_meta(con, f"props_pick:{d}")
+    if pick is None:
+        scored = [(s, g["id"]) for g in games
+                  if db.get_meta(con, f"oddsev:{g['id']}") and (s := _interest(con, g["id"], g["home"], g["away"])) is not None]
+        if not scored:
+            return 0
+        pick = [gid for _, gid in sorted(scored)[:config.PROPS_MAX_GAMES]]
+        db.set_meta(con, f"props_pick:{d}", pick)
+    cost = len(config.PROPS_MARKETS.split(",")) * (1 if config.ODDS_BOOKMAKERS else len(config.ODDS_REGIONS.split(",")))
+    now_dt = dt.datetime.now(dt.timezone.utc)
     now = dt.datetime.utcnow().isoformat()
     n = 0
-    for g in db.rows(con, "SELECT id FROM games WHERE date=? AND status='pre'", (date.isoformat(),)):
-        evid = db.get_meta(con, f"oddsev:{g['id']}")
-        if not evid:
+    for g in games:
+        if g["id"] not in pick or db.get_meta(con, f"props_done:{g['id']}"):
             continue
+        try:
+            st = dt.datetime.fromisoformat((g["start_time"] or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        hours = (st - now_dt).total_seconds() / 3600
+        if not (0 < hours <= config.PROPS_WINDOW_HOURS):
+            continue
+        if _remaining(con) - cost < _reserve(con, config.BASE_DAILY_CREDITS):
+            log.info("Cuota reservada para los momios de partido: se omiten props")
+            break
+        evid = db.get_meta(con, f"oddsev:{g['id']}")
         r = requests.get(f"{BASE}/events/{evid}/odds", params=_params(config.PROPS_MARKETS), timeout=30)
-        if r.status_code == 200:
-            _store(con, g["id"], r.json(), now)
-            n += 1
+        if r.status_code != 200:
+            log.warning("props %s: %s", r.status_code, r.text[:150])
+            continue
+        db.set_meta(con, "odds_quota", {"remaining": r.headers.get("x-requests-remaining"),
+                                        "used": r.headers.get("x-requests-used")})
+        _store(con, g["id"], r.json(), now)
+        db.set_meta(con, f"props_done:{g['id']}", now)
+        n += 1
     return n
 
 
@@ -122,8 +171,8 @@ def collect_alt_lines(con, date: dt.date):
     cost = len(config.ALT_MARKETS.split(",")) * (1 if config.ODDS_BOOKMAKERS else len(config.ODDS_REGIONS.split(",")))
     now = dt.datetime.utcnow().isoformat()
     for fav, gid in sorted(cands, reverse=True)[:config.ALT_MAX_GAMES]:
-        if _remaining(con) - cost < config.ODDS_MIN_REMAINING:
-            log.info("Cuota baja: se omiten líneas alternativas")
+        if _remaining(con) - cost < _reserve(con, config.BASE_DAILY_CREDITS + config.PROPS_MAX_GAMES):
+            log.info("Cuota reservada (momios de partido y props): se omiten líneas alternativas")
             break
         evid = db.get_meta(con, f"oddsev:{gid}")
         r = requests.get(f"{BASE}/events/{evid}/odds", params=_params(config.ALT_MARKETS), timeout=30)

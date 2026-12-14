@@ -8,7 +8,7 @@ import numpy as np
 
 from . import config, consensus, db, features
 from .models.fuzzy import FuzzyGameModel
-from .models.market_props import STAT, consensus_line, fair_prob, market_book, p_over, player_projection
+from .models.market_props import STAT, consensus_line, fair_prob, line_move, market_book
 from .models.stat_models import Efficiency, Elo, RidgeOD
 from .teams import canon
 
@@ -18,6 +18,10 @@ MIN_HISTORY = 60
 
 
 def fit_models(hist, date):
+    with db.session() as con:
+        hl = db.get_meta(con, "decay_half_life")
+    if hl:
+        config.DECAY_HALF_LIFE_DAYS = float(hl)   # vida media elegida en el backtest
     elo = Elo().fit(hist)
     rid = RidgeOD().fit(hist, date)
     eff = Efficiency().fit(hist, date)
@@ -79,6 +83,7 @@ def predict_date(con, date: str):
             **{k: v for k, v in ctx.items()}, "fuzzy_adv": adv, "fuzzy_rules": fired[:8],
             "margins": {k: (round(d.margin, 2) if d else None) for k, d in dists.items()},
             "totals": {k: (round(d.total, 1) if d and d.total else None) for k, d in dists.items()},
+            "line_move": line_move(con, g["id"], home, away),
         })
         con.execute("DELETE FROM predictions WHERE game_id=? AND result IS NULL", (g["id"],))
         book = market_book(con, g["id"])
@@ -143,28 +148,60 @@ def predict_date(con, date: str):
                 probs["market"] = fp
             n += bool(_row(con, g, "alternate_spreads", team, f"{pt:+g}", pt, price, probs, dq, now))
 
-        # ---------- props de jugadores
-        pace_f = 1.0
-        if dists["efficiency"] is not None and getattr(models[2], "ok", False):
-            pace_f = (dists["efficiency"].total or 225) / 225
-        for (mk, player), outs in book.items():
-            if not mk.startswith("player_") or mk not in STAT:
-                continue
-            stat = STAT[mk]
-            proj = player_projection(con, player, stat, date, opp_factor=pace_f ** 0.5)
-            line, _, _ = consensus_line(outs.get("Over", []))
-            if proj is None or line is None:
-                continue
-            for side, other in (("Over", "Under"), ("Under", "Over")):
-                _, price, _ = consensus_line([e for e in outs.get(side, []) if e[0] == line])
-                po = p_over(proj, line, stat)
-                probs = {"player": po if side == "Over" else 1 - po}
-                fp = fair_prob(outs.get(side, []), outs.get(other, []), line) if price else None
-                if fp:
-                    probs["market"] = fp
-                n += bool(_row(con, g, mk, side, player, line, price, probs, min(dq, proj["n"] / 15), now))
+        # ---------- props de jugadores (modelo con memoria larga, defensa rival y bajas de compañeros)
+        n += _props(con, g, book, date, dq, now)
     db.set_meta(con, "last_predict", {"date": date, "at": now, "n": n})
     return {"games": len(games), "history": len(hist), "predictions": n}
+
+
+def _props(con, g, book, date, dq, now):
+    from .models import props_model as pm
+    home, away = g["home"], g["away"]
+    # nombres de The Odds API -> nombres de ESPN (sin acentos, sin Jr./III)
+    names = {}
+    for r in db.rows(con, """SELECT DISTINCT pb.player, pb.team FROM player_box pb JOIN games gg ON gg.id=pb.game_id
+                             WHERE pb.team IN (?,?) AND gg.date<? AND gg.date>=?""",
+                     (home, away, date, (dt.date.fromisoformat(date) - dt.timedelta(days=60)).isoformat())):
+        names[pm.norm_name(r["player"])] = (r["player"], r["team"])
+    injured = {}
+    for r in db.rows(con, "SELECT team, player, status FROM injuries WHERE team IN (?,?)", (home, away)):
+        injured[r["player"]] = features.INJ_WEIGHT.get((r["status"] or "").lower(), 0.3)
+    rot = {t: features.rotation(con, t, date) for t in (home, away)}
+    n, projs = 0, {}
+    for (mk, player), outs in book.items():
+        if not mk.startswith("player_") or mk not in STAT:
+            continue
+        hit = names.get(pm.norm_name(player))
+        if not hit:
+            continue
+        espn_name, team = hit
+        if injured.get(espn_name, 0) >= 0.75:     # descartado o dudoso: no se pronostica
+            continue
+        abs_min = sum(v["mpg"] * injured.get(p, 0) for p, v in rot[team].items() if p != espn_name)
+        stat = STAT[mk]
+        proj = pm.project(con, espn_name, team, away if team == home else home, date, stat, abs_min)
+        line, _, _ = consensus_line(outs.get("Over", []))
+        if proj is None or line is None:
+            continue
+        c = pm.coefs(con, stat)
+        po = pm.p_over(proj, line, stat, (c["cal_a"], c["cal_b"]))
+        for side, other in (("Over", "Under"), ("Under", "Over")):
+            _, price, _ = consensus_line([e for e in outs.get(side, []) if e[0] == line])
+            probs = {"player": po if side == "Over" else 1 - po}
+            fp = fair_prob(outs.get(side, []), outs.get(other, []), line) if price else None
+            if fp:
+                probs["market"] = fp
+            r = _row(con, g, mk, side, player, line, price, probs, min(dq, proj["n"] / 20), now)
+            if r:
+                n += 1
+                projs[f"{mk}|{player}"] = {
+                    "mean": round(proj["mean"], 1), "mins": round(proj["mins"], 1), "avg": round(proj["avg"], 1),
+                    "def_factor": proj["def_factor"], "team": team, "abs_min": round(abs_min, 1)}
+    if projs:
+        ctx = db.get_meta(con, f"ctx:{g['id']}") or {}
+        ctx["props"] = projs
+        db.set_meta(con, f"ctx:{g['id']}", ctx)
+    return n
 
 
 # ------------------------------------------------------------------ liquidación
@@ -185,8 +222,11 @@ def settle(con):
             v = p["hs"] + p["as_"] - p["line"]
             res = "push" if v == 0 else ("win" if (v > 0) == (p["selection"] == "Over") else "loss")
         elif p["market"] in STAT:
-            r = con.execute(f"SELECT {STAT[p['market']]} v FROM player_box WHERE game_id=? AND player=?",
-                            (p["game_id"], p["player"])).fetchone()
+            from .models.props_model import norm_name
+            r = next((x for x in db.rows(con, f"SELECT player, {STAT[p['market']]} v, minutes FROM player_box WHERE game_id=?",
+                                         (p["game_id"],)) if norm_name(x["player"]) == norm_name(p["player"])), None)
+            if r is not None and not (r["minutes"] or 0) > 0:
+                r = None      # no jugó: la apuesta se anula
             if r is None:
                 res = "void"
             else:
@@ -230,6 +270,7 @@ def update_performance(con):
 def run_cycle(collect=True, odds=True, date=None, force_odds=True):
     from .collectors import espn, odds as oddsc
     date = date or features.today_str()
+    want_odds = odds
     with db.session() as con:
         if collect:
             espn.refresh_window(con)
@@ -242,10 +283,11 @@ def run_cycle(collect=True, odds=True, date=None, force_odds=True):
         if odds:
             db.set_meta(con, "last_odds", dt.datetime.utcnow().isoformat())
             oddsc.collect_odds(con)
-            oddsc.collect_props(con, dt.date.fromisoformat(date))
             nxt = con.execute("SELECT MIN(date) d FROM games WHERE date>=? AND status='pre'", (date,)).fetchone()
             if nxt and nxt["d"]:
                 oddsc.collect_alt_lines(con, dt.date.fromisoformat(nxt["d"]))
+        if want_odds and config.ODDS_API_KEY:
+            oddsc.collect_props(con, dt.date.fromisoformat(date))   # ventana previa a cada partido
         settle(con)
         from . import ladder
         ladder.settle_steps(con)

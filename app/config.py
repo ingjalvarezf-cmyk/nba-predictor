@@ -33,14 +33,18 @@ TIMEZONE = os.getenv("TIMEZONE", "America/Mexico_City")
 ODDS_API_KEY = os.getenv("ODDS_API_KEY", "")
 ODDS_REGIONS = os.getenv("ODDS_REGIONS", "us")
 ODDS_BOOKMAKERS = os.getenv("ODDS_BOOKMAKERS", "")  # p.ej. "pinnacle,betmgm" (vacío = todas)
-ODDS_REFRESH_HOURS = _f("ODDS_REFRESH_HOURS", 6)     # el plan gratis tiene 500 créditos/mes
-PROPS_ENABLED = os.getenv("PROPS_ENABLED", "false").lower() == "true"
-PROPS_MARKETS = os.getenv("PROPS_MARKETS", "player_points,player_rebounds,player_assists,player_threes")
+ODDS_REFRESH_HOURS = _f("ODDS_REFRESH_HOURS", 12)    # el plan gratis tiene 500 créditos/mes
+# Props de jugadores: con el plan gratis solo puntos, 1 consulta por partido (1 crédito)
+PROPS_ENABLED = os.getenv("PROPS_ENABLED", "true").lower() == "true"
+PROPS_MARKETS = os.getenv("PROPS_MARKETS", "player_points")
+PROPS_MAX_GAMES = _i("PROPS_MAX_GAMES", 5)            # partidos por día
+PROPS_WINDOW_HOURS = _f("PROPS_WINDOW_HOURS", 5)      # se consultan en las 5 h previas al partido
+BASE_DAILY_CREDITS = _i("BASE_DAILY_CREDITS", 6)      # lo que gastan ganador/hándicap/total al día
 
 # Líneas alternativas (solo partidos con favorito claro; 1 crédito por partido y mercado)
 ALT_LINES_ENABLED = os.getenv("ALT_LINES_ENABLED", "true").lower() == "true"
 ALT_MARKETS = os.getenv("ALT_MARKETS", "alternate_spreads")
-ALT_MAX_GAMES = int(os.getenv("ALT_MAX_GAMES", 3))          # por día
+ALT_MAX_GAMES = int(os.getenv("ALT_MAX_GAMES", 2))          # por día
 ALT_MIN_FAV_PROB = float(os.getenv("ALT_MIN_FAV_PROB", 0.72))  # prob. sin margen del favorito
 ODDS_MIN_REMAINING = int(os.getenv("ODDS_MIN_REMAINING", 40))   # reserva de créditos
 
@@ -50,7 +54,7 @@ HTTP_DELAY_SEC = _f("HTTP_DELAY_SEC", 0.6)
 
 # --- Modelo ---
 HOME_ADV_PTS = _f("HOME_ADV_PTS", 2.3)
-DECAY_HALF_LIFE_DAYS = _f("DECAY_HALF_LIFE_DAYS", 45)
+DECAY_HALF_LIFE_DAYS = _f("DECAY_HALF_LIFE_DAYS", 70)   # el backtest la re-elige cada semana
 RIDGE_LAMBDA = _f("RIDGE_LAMBDA", 6.0)
 MIN_GAMES_TEAM = _i("MIN_GAMES_TEAM", 5)
 

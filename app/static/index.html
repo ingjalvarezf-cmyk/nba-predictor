@@ -99,7 +99,7 @@ nav.tabs a.on{color:var(--ink);background:var(--chip)}nav.tabs a.home{color:var(
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 </style>
 <nav class="tabs" id="modbar"><div class="band" id="tabs">
-  <a href="#inicio" class="home">← Inicio</a><a href="#picks">Mejores pronósticos</a><a href="#partidos">Partidos</a><a href="#escalera">Reto escalera</a><a href="#modelos">Modelos y calibración</a><a href="#noticias">Lesiones y noticias</a>
+  <a href="#inicio" class="home">← Inicio</a><a href="#picks">Mejores pronósticos</a><a href="#partidos">Partidos</a><a href="#props">Props de jugadores</a><a href="#escalera">Reto escalera</a><a href="#modelos">Modelos y calibración</a><a href="#noticias">Lesiones y noticias</a>
 </div></nav>
 
 <main>
@@ -141,6 +141,16 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 
 <section class="band view" id="v-partidos"><div class="games" id="games"></div></section>
 
+<style>.ctxc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ctxc span{font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;background:var(--chip);color:var(--mute)}.ctxc span.w{background:var(--bad);color:#fff}
+.pt td{vertical-align:middle}.pt .pc{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pt tr.gh td{background:var(--chip);font-weight:600;font-size:14px}
+@media(max-width:700px){.pt .hide-s{display:none}}</style>
+<section class="band view" id="v-props">
+  <div class="card"><h2 style="font-size:26px">Props de puntos por jugador</h2>
+    <div class="small muted" id="propsnote" style="margin-bottom:10px"></div>
+    <div class="scroll"><table class="pt"><thead><tr><th>Jugador</th><th class="r">Línea</th><th class="r">Proyección</th><th class="r hide-s">Prom. reciente</th><th>Más de</th><th>Menos de</th></tr></thead><tbody id="props"></tbody></table></div>
+  </div>
+</section>
+
 <style>.lgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}@media(max-width:860px){.lgrid{grid-template-columns:minmax(0,1fr)}}.alt{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}</style>
 <section class="band view" id="v-escalera">
   <div class="lgrid">
@@ -162,6 +172,11 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
     <div class="card"><h2 style="font-size:26px">Desempeño por modelo</h2><div class="small muted">Brier: menor es mejor (0.25 = lanzar una moneda). El motor de consenso da más peso a los modelos con menor Brier en cada mercado.</div>
       <div class="scroll"><table id="perf"><thead><tr><th>Modelo</th><th>Mercado</th><th class="r">Muestras</th><th class="r">Brier</th><th class="r">Log-loss</th></tr></thead><tbody></tbody></table></div>
       <div id="btsum" class="small muted" style="margin-top:10px"></div></div>
+  </div>
+  <div class="lgrid" style="margin-top:20px">
+    <div class="card"><h2 style="font-size:26px">Props de puntos: backtest</h2><div class="small muted" id="pbsum"></div>
+      <div class="scroll"><table id="pbrel"><thead><tr><th>Prob. del modelo</th><th class="r">Casos</th><th class="r">Predicha</th><th class="r">Observada</th></tr></thead><tbody></tbody></table></div></div>
+    <div class="card"><h2 style="font-size:26px">Ajustes de contexto aprendidos</h2><div class="small" id="ctxsum"></div></div>
   </div>
   <div class="card" style="margin-top:20px"><h2 style="font-size:26px">Historial de aciertos por calificación</h2><div class="scroll"><table id="rec"><thead><tr><th>Calificación</th><th>Mercado</th><th class="r">Ganadas</th><th class="r">Perdidas</th><th class="r">% acierto</th></tr></thead><tbody></tbody></table></div><p class="small muted" id="recempty"></p></div>
 </section>
@@ -208,7 +223,7 @@ async function load(){
   if(!DEMO&&!S.games.length&&S.next_date&&!window._jumped&&(!PUB||PUB[S.next_date])){window._jumped=true;$('#date').value=S.next_date;return load();}
   const lp=S.meta?.last_predict;
   $('#status').textContent=`${window._jumped&&S.date!==localToday()?'Hoy no hay partidos; mostrando el próximo día. ':''}${S.games.length} partidos el ${S.date} · última predicción ${lp?.at?new Date(lp.at+'Z').toLocaleString('es-MX'):'—'}${S.meta?.odds_quota?.remaining?` · créditos de momios restantes ${S.meta.odds_quota.remaining}`:''}`;
-  drawStrip();renderPicks();renderGames();renderLadder();renderModels();renderNews();renderTiles();
+  drawStrip();renderPicks();renderGames();renderProps();renderLadder();renderModels();renderNews();renderTiles();
 }
 
 function legHTML(l){const mu=(l.matchup||'').split(' @ ');return `<div class="leg"><div><b>${esc(l.label)}</b><div class="small muted">${mu.length===2?badge(mu[0])+badge(mu[1]):''}${esc(MK[l.market]||l.market)} · confianza ${esc(l.confidence)} · ${esc(time(l.start_time))}</div></div><div class="r num" style="font-size:24px">${esc(l.price.toFixed(2))}</div></div>`}
@@ -249,14 +264,36 @@ function renderGames(){
     const P=g.predictions, f=(m,s)=>P.find(p=>p.market===m&&p.selection===s);
     const score=g.status!=='pre'?`<span class="num" style="font-size:24px;white-space:nowrap">${esc(g.away_score)} – ${esc(g.home_score)}</span>`:`<span class="small muted">${esc(time(g.start_time))}</span>`;
     const sh=f('spreads',g.home),sa=f('spreads',g.away),to=f('totals','Over'),tu=f('totals','Under');
-    const alt=P.filter(p=>p.market==='alternate_spreads').sort((x,y)=>x.selection.localeCompare(y.selection)||x.line-y.line);
+    const alt=P.filter(p=>p.market==='alternate_spreads'&&p.price>=1.15).sort((x,y)=>y.confidence-x.confidence).slice(0,3).sort((x,y)=>x.selection.localeCompare(y.selection)||x.line-y.line);
     const body=P.length?`
       <div class="mkt"><h4>Ganador</h4><div class="mks">${cell(g.away,f('h2h',g.away))}${cell(g.home,f('h2h',g.home))}</div></div>
       <div class="mkt"><h4>Hándicap</h4><div class="mks">${cell(`${g.away} ${sg(sa&&sa.line)}`,sa)}${cell(`${g.home} ${sg(sh&&sh.line)}`,sh)}</div></div>
       <div class="mkt"><h4>Total de puntos</h4><div class="mks">${cell(`Más de ${to?to.line:''}`,to)}${cell(`Menos de ${tu?tu.line:''}`,tu)}</div></div>
-      ${alt.length?`<div class="mkt"><h4>Hándicap alternativo</h4><div class="mks">${alt.map(p=>cell(`${p.selection} ${sg(p.line)}`,p)).join('')}</div></div>`:''}`
+      ${alt.length?`<div class="mkt"><h4>Hándicap alternativo (las 3 más confiables)</h4><div class="mks">${alt.map(p=>cell(`${p.selection} ${sg(p.line)}`,p)).join('')}</div></div>`:''}`
       :'<p class="small muted">Sin pronóstico (partido iniciado o historial insuficiente).</p>';
-    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="font-size:24px">${badge(g.away)}${esc(g.away)} <span class="muted">@</span> ${badge(g.home)}${esc(g.home)}</h3>${score}</div>${body}</article>`}).join('')||'<p class="muted">No hay partidos programados en esta fecha.</p>';
+    const c=g.context||{},ch=[];
+    [[g.away,'away'],[g.home,'home']].forEach(([t,k])=>{const ab=(TM[t]||[])[0]||t.split(' ').pop();
+      if(c['rest_'+k]===0)ch.push([`${ab}: 2.ª noche seguida`,1]);if(c['g3in4_'+k])ch.push([`${ab}: 3 en 4 noches`,1]);if((c['tz_'+k]||0)>=2)ch.push([`${ab}: viaje de ${c['tz_'+k]} husos`,0]);
+      const il=c['inj_list_'+k]||[];if(il.length)ch.push([`${ab}: bajas −${il.reduce((s,i)=>s+i.impact,0).toFixed(1)} pts`,1])});
+    const lm=c.line_move;if(lm&&Math.abs(lm.spread_move)>=1)ch.push([`Línea de ${g.home}: abrió ${sg(lm.spread_open)}, ahora ${sg(lm.spread_now)}`,0]);
+    const np=P.filter(p=>p.market==='player_points').length;
+    const chips=ch.length||np?`<div class="ctxc">${ch.map(x=>`<span class="${x[1]?'w':''}">${esc(x[0])}</span>`).join('')}${np?`<a href="#props" class="small" style="font-weight:600;color:var(--acc)">${np/2} props de puntos →</a>`:''}</div>`:'';
+    return `<article class="card"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 style="font-size:24px">${badge(g.away)}${esc(g.away)} <span class="muted">@</span> ${badge(g.home)}${esc(g.home)}</h3>${score}</div>${chips}${body}</article>`}).join('')||'<p class="muted">No hay partidos programados en esta fecha.</p>';
+}
+
+function renderProps(){
+  const pc=p=>p?`<span class="pc"><b>${(p.calibrated*100).toFixed(0)} %</b><span class="g ${gcls(p.grade)}">${esc(p.grade)}</span>${p.price?`<span class="small muted">@ ${p.price.toFixed(2)}</span>`:''}</span>`:'—';
+  const rows=[];
+  S.games.forEach(g=>{
+    const P=g.predictions.filter(p=>p.market==='player_points');if(!P.length)return;
+    const pr=(g.context&&g.context.props)||{};
+    rows.push(`<tr class="gh"><td colspan="6">${badge(g.away)}${esc(g.away)} @ ${badge(g.home)}${esc(g.home)} <span class="small muted">· ${esc(time(g.start_time))}</span></td></tr>`);
+    [...new Set(P.map(p=>p.player))].map(pl=>({pl,o:P.find(p=>p.player===pl&&p.selection==='Over'),u:P.find(p=>p.player===pl&&p.selection==='Under'),j:pr['player_points|'+pl]||{}}))
+      .sort((a,b)=>Math.max(b.o?.calibrated||0,b.u?.calibrated||0)-Math.max(a.o?.calibrated||0,a.u?.calibrated||0))
+      .forEach(r=>rows.push(`<tr><td>${r.j.team?badge(r.j.team):''}${esc(r.pl)}${r.j.abs_min>=20?` <span class="small muted" title="minutos de compañeros regulares que no juegan">+${Math.round(r.j.abs_min)} min libres</span>`:''}</td><td class="r num" style="font-size:20px">${(r.o||r.u).line}</td><td class="r">${r.j.mean!=null?r.j.mean.toFixed(1):'—'}</td><td class="r hide-s muted">${r.j.avg!=null?r.j.avg.toFixed(1):'—'}</td><td>${pc(r.o)}</td><td>${pc(r.u)}</td></tr>`));
+  });
+  $('#props').innerHTML=rows.join('')||'<tr><td colspan="6" class="muted">Aún no hay props para este día. Con el plan gratis se consultan solo los puntos de hasta 5 partidos (los más parejos), en las 5 horas previas a cada uno.</td></tr>';
+  $('#propsnote').textContent='Proyección = producción por minuto (memoria larga) × minutos esperados, ajustada por la defensa del rival y por los minutos que dejan libres los compañeros lesionados. La probabilidad combina esa proyección con el momio sin margen. Los props no entran a la escalera: varían más que los mercados de partido.';
 }
 
 /* ---------- Reto escalera manual (guardado en este navegador) ---------- */
@@ -331,7 +368,7 @@ function renderSurv(a){
 ['#lstake','#lgoal'].forEach(id=>$(id).addEventListener('input',()=>{if(!lsGet().active)renderSurv(null)}));
 
 /* ---------- Portada de tableros ---------- */
-const IC={picks:'<path d="M4 18V9M10 18V5M16 18v-6M22 18H2" stroke="currentColor" stroke-width="2" fill="none"/>',games:'<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7l3 2-1 4h-4l-1-4z" fill="currentColor"/>',
+const IC={props:'<circle cx="12" cy="7" r="3.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7" stroke="currentColor" stroke-width="2" fill="none"/>',picks:'<path d="M4 18V9M10 18V5M16 18v-6M22 18H2" stroke="currentColor" stroke-width="2" fill="none"/>',games:'<circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7l3 2-1 4h-4l-1-4z" fill="currentColor"/>',
  ladder:'<path d="M7 3v18M17 3v18M7 8h10M7 13h10M7 18h10" stroke="currentColor" stroke-width="2" fill="none"/>',progol:'<rect x="4" y="3" width="16" height="18" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 8h3M8 12h3M8 16h3M14 8h2M14 12h2M14 16h2" stroke="currentColor" stroke-width="2"/>',
  ms:'<rect x="4" y="5" width="16" height="15" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/>',models:'<path d="M3 20l6-8 4 4 8-11" stroke="currentColor" stroke-width="2" fill="none"/>',news:'<path d="M5 4h11v16H5zM16 8h3v12h-3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 8h5M8 12h5M8 16h3" stroke="currentColor" stroke-width="2"/>'};
 function renderTiles(){
@@ -340,6 +377,7 @@ function renderTiles(){
   const cons=(S.backtest&&S.backtest.consensus)||null;
   const T=[['picks','picks','Mejores pronósticos',good,`notas A/A+ con momio · ${S.date}`],
     ['partidos','games','Partidos',S.games.length,(S.games.length?`fichas de consenso por mercado · ${S.date}`:'sin partidos')],
+    ['props','props','Props de jugadores',preds.filter(p=>p.market==='player_points').length/2,'puntos · proyección vs. línea de la casa'],
     ['escalera','ladder','Reto escalera',a?`${a.step}/${a.goal}`:'—',a?`Saldo $${a.bank.toFixed(2)}${a.steps.some(x=>!x.result)?' · paso en juego':''}`:(best?`Sin reto · hoy hay opción a ${best.price.toFixed(2)}`:'Sin reto · hoy conviene saltar')],
     ['modelos','models','Modelos y calibración',cons&&cons.brier!=null?(+cons.brier).toFixed(3):'—','Brier del consenso en ganador (menor es mejor)'],
     ['noticias','news','Lesiones y noticias',(S.news_relevant||[]).length,(S.news_relevant&&S.news_relevant[0]?`${S.news_relevant[0].equipo}: ${S.news_relevant[0].headline}`:'sin bajas ni noticias relevantes hoy')]];
@@ -362,6 +400,15 @@ function renderModels(){
   drawRel();
   $('#perf tbody').innerHTML=(S.perf||[]).map(p=>`<tr><td>${esc(MN[p.model]||p.model)}</td><td>${esc(MK[p.market]||p.market)}</td><td class="r">${esc(p.n)}</td><td class="r">${p.brier.toFixed(4)}</td><td class="r">${p.logloss.toFixed(4)}</td></tr>`).join('');
   const b=S.backtest; $('#btsum').textContent=b&&b.consensus?`Backtest de ${b.n} partidos (${b.from} a ${b.to}): consenso con Brier ${b.consensus.brier} y ${(b.consensus.accuracy*100).toFixed(1)} % de acierto en ganador. Error medio del margen: ${b.margin_mae.ratings} pts; del total: ${b.total_mae.ratings} pts.`:'';
+  const pb=(S.props_backtest||{}).pts;
+  $('#pbsum').textContent=pb&&pb.mae_model?`Origen móvil: cada mes se predice solo con lo aprendido antes (${pb.n_test.toLocaleString('es-MX')} actuaciones, ${pb.from} a ${pb.to}). Error medio en puntos: ${pb.mae_model} con el modelo nuevo contra ${pb.mae_old} con la proyección anterior. La línea de prueba es el promedio reciente + 0.5, parecida a la de las casas; la tabla muestra si la probabilidad dicha se cumple.`:'Se calcula con el backtest diario.';
+  $('#pbrel tbody').innerHTML=(pb&&pb.reliability||[]).map(r=>`<tr><td>${esc(r.bin)}</td><td class="r">${r.n.toLocaleString('es-MX')}</td><td class="r">${pct(r.predicted)}</td><td class="r">${pct(r.observed)}</td></tr>`).join('');
+  const cc=b&&b.ctx_coefs;
+  $('#ctxsum').innerHTML=cc?`<p style="margin-top:0">Se aprenden cada día con los partidos reales y se suman al margen esperado:</p><ul style="padding-left:18px;margin:0">
+    <li><b>Bajas:</b> cada punto de producción de un regular que no juega resta ${cc.abs.toFixed(3)} pts al margen de su equipo (un jugador de 25 pts ≈ ${(cc.abs*31).toFixed(1)} pts). Solo cuentan jugadores que venían jugando; los que llevan semanas fuera ya están en los ratings.</li>
+    <li><b>3 partidos en 4 noches:</b> ${cc.g3.toFixed(2)} pts.</li><li><b>Cambio de huso horario</b> desde la sede anterior: ${cc.tz.toFixed(2)} pts por hora.</li>
+    <li><b>Partido en noches seguidas:</b> −1.6 pts (regla fija) y ±0.3 por día de descanso de diferencia.</li>
+    <li><b>Memoria de los ratings:</b> vida media de ${esc(b.half_life||70)} días (se re-elige cada semana entre 45, 70 y 100).</li></ul>`:'Se calcula con el backtest diario.';
   $('#rec tbody').innerHTML=(S.record||[]).map(r=>`<tr><td><span class="g ${gcls(r.grade)}">${esc(r.grade)}</span></td><td>${esc(MK[r.market]||r.market)}</td><td class="r">${esc(r.w)}</td><td class="r">${esc(r.l)}</td><td class="r">${pct(r.w/(r.w+r.l))}</td></tr>`).join('');
   $('#recempty').textContent=(S.record||[]).length?'':'Aún no hay pronósticos liquidados. Se llenará solo conforme terminen los partidos.';
 }

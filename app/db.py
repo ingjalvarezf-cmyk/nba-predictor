@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS odds(
   point REAL, price REAL, updated TEXT,
   PRIMARY KEY(game_id, book, market, outcome, player));
 
+CREATE TABLE IF NOT EXISTS odds_open(
+  game_id TEXT, book TEXT, market TEXT, outcome TEXT, player TEXT,
+  point REAL, price REAL, first_seen TEXT,
+  PRIMARY KEY(game_id, book, market, outcome, player));
+
 CREATE TABLE IF NOT EXISTS predictions(
   game_id TEXT, market TEXT, selection TEXT, player TEXT, line REAL,
   price REAL, model_probs TEXT, consensus REAL, calibrated REAL,
