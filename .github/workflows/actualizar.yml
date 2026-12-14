@@ -26,7 +26,7 @@ jobs:
       TIMEZONE: America/Mexico_City
       ODDS_REGIONS: us
       ODDS_REFRESH_HOURS: "6"
-      AUTO_LADDER: "true"
+      AUTO_LADDER: "false"
       DB_PATH: data/nba.db
     steps:
       - uses: actions/checkout@v4
