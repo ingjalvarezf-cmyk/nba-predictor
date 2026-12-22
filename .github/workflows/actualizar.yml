@@ -51,9 +51,10 @@ jobs:
       - name: Recolectar, liquidar y predecir
         run: python manage.py cycle --auto
 
-      - name: Recalibrar (una vez al día, madrugada en México)
+      - name: Recalibrar (una vez al día, entre 3 am y 2 pm de México)
         run: |
-          if [ "$(date -u +%H)" = "10" ]; then python manage.py backtest > /dev/null; echo "recalibrado"; fi
+          H=$(date -u +%H)
+          if [ "$H" -ge 9 ] && [ "$H" -le 20 ]; then python manage.py backtest --diario > /tmp/bt.log && tail -c 300 /tmp/bt.log; fi
 
       - name: Generar sitio
         run: python manage.py export site
