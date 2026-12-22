@@ -103,6 +103,17 @@ def snapshot(con, date, with_results=True):
                             WHERE g.date=?""", (date,))
     for p in preds:
         p["model_probs"] = json.loads(p["model_probs"])
+    # puntos reales de cada jugador en props ya liquidados
+    from .models.props_model import norm_name
+    box = {}
+    for p in preds:
+        if p["market"].startswith("player_") and p["result"] in ("win", "loss", "void"):
+            if p["game_id"] not in box:
+                box[p["game_id"]] = {norm_name(r["player"]): r for r in db.rows(
+                    con, "SELECT player, pts, reb, ast, fg3m, minutes FROM player_box WHERE game_id=?", (p["game_id"],))}
+            r = box[p["game_id"]].get(norm_name(p["player"]))
+            stat = {"player_points": "pts", "player_rebounds": "reb", "player_assists": "ast", "player_threes": "fg3m"}.get(p["market"])
+            p["actual"] = r[stat] if r and stat and (r["minutes"] or 0) > 0 else None
     by_game = {}
     for p in preds:
         by_game.setdefault(p["game_id"], []).append(p)
@@ -115,6 +126,12 @@ def snapshot(con, date, with_results=True):
     p_ref = lad_s["best"]["conservative"] if lad_s.get("best") else 0.80
     record = db.rows(con, """SELECT grade, market, COUNT(*) n, SUM(result='win') w, SUM(result='loss') l
                              FROM predictions WHERE result IN ('win','loss') GROUP BY grade, market""")
+    # props: solo el lado que el modelo favorece (el otro lado es su espejo y daría 50 % siempre)
+    props_record = db.rows(con, """SELECT g.date, SUM(p.result='win') w, SUM(p.result='loss') l,
+                                          AVG(p.calibrated) avg_p
+                                   FROM predictions p JOIN games g ON g.id=p.game_id
+                                   WHERE p.market='player_points' AND p.result IN ('win','loss') AND p.calibrated>0.5
+                                   GROUP BY g.date ORDER BY g.date""")
     nxt = con.execute("SELECT MIN(date) d FROM games WHERE date>? AND status='pre'", (date,)).fetchone()
     return {
         "date": date, "games": games, "next_date": nxt["d"] if nxt else None,
@@ -123,6 +140,7 @@ def snapshot(con, date, with_results=True):
         "backtest": db.get_meta(con, "backtest"), "props_backtest": db.get_meta(con, "props_backtest"), "ladder": {"suggest": lad_s, "state": lad_c,
                                                             "survival": ladder.survival_table(p_ref)},
         "record": record,
+        "props_record": props_record,
         "news_relevant": relevant_news(con, games),
         "results": results_map(con) if with_results else None,
         "injuries": db.rows(con, "SELECT * FROM injuries ORDER BY team"),

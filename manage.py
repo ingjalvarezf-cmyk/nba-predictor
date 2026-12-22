@@ -32,7 +32,14 @@ def main(argv):
         print(pipeline.run_cycle(force_odds="--auto" not in argv))
     elif cmd == "backtest":
         with db.session() as con:
-            print(json.dumps(backtest.run(con), indent=1, ensure_ascii=False))
+            if "--diario" in argv:
+                hoy = features.today_str()
+                if db.get_meta(con, "backtest_dia") == hoy:
+                    print("backtest de hoy ya hecho")
+                    return
+            out = backtest.run(con)
+            db.set_meta(con, "backtest_dia", features.today_str())
+            print(json.dumps(out, indent=1, ensure_ascii=False, default=str))
     elif cmd == "predict":
         with db.session() as con:
             print(pipeline.predict_date(con, argv[2] if len(argv) > 2 else features.today_str()))

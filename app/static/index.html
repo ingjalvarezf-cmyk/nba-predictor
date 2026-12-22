@@ -142,12 +142,14 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 <section class="band view" id="v-partidos"><div class="games" id="games"></div></section>
 
 <style>.ctxc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.ctxc span{font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px;background:var(--chip);color:var(--mute)}.ctxc span.w{background:var(--bad);color:#fff}
-.pt td{vertical-align:middle}.pt .pc{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pt tr.gh td{background:var(--chip);font-weight:600;font-size:14px}
+.pt td{vertical-align:middle}.pt .pc{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pt tr.gh td{background:var(--chip);font-weight:600;font-size:14px}.pt .fav{outline:2px solid var(--line);border-radius:6px;padding:2px 4px}.pt .ok{color:var(--sup);font-weight:700}.pt .ko{color:var(--bad);font-weight:700}
+.prec{display:flex;flex-wrap:wrap;gap:8px}.prec div{background:var(--chip);border-radius:8px;padding:6px 10px;font-size:13px}.prec b{font-size:18px;display:block}
 @media(max-width:700px){.pt .hide-s{display:none}}</style>
 <section class="band view" id="v-props">
   <div class="card"><h2 style="font-size:26px">Props de puntos por jugador</h2>
     <div class="small muted" id="propsnote" style="margin-bottom:10px"></div>
-    <div class="scroll"><table class="pt"><thead><tr><th>Jugador</th><th class="r">Línea</th><th class="r">Proyección</th><th class="r hide-s">Prom. reciente</th><th>Más de</th><th>Menos de</th></tr></thead><tbody id="props"></tbody></table></div>
+    <div id="propsrec" style="margin-bottom:12px"></div>
+    <div class="scroll"><table class="pt"><thead><tr><th>Jugador</th><th class="r">Línea</th><th class="r">Proyección</th><th class="r hide-s">Prom. reciente</th><th>Más de</th><th>Menos de</th><th class="r">Real</th></tr></thead><tbody id="props"></tbody></table></div>
   </div>
 </section>
 
@@ -282,17 +284,23 @@ function renderGames(){
 }
 
 function renderProps(){
-  const pc=p=>p?`<span class="pc"><b>${(p.calibrated*100).toFixed(0)} %</b><span class="g ${gcls(p.grade)}">${esc(p.grade)}</span>${p.price?`<span class="small muted">@ ${p.price.toFixed(2)}</span>`:''}</span>`:'—';
+  const pc=(p,fav)=>p?`<span class="pc ${fav?'fav':''}"><b>${(p.calibrated*100).toFixed(0)} %</b><span class="g ${gcls(p.grade)}">${esc(p.grade)}</span>${p.price?`<span class="small muted">@ ${p.price.toFixed(2)}</span>`:''}</span>`:'—';
+  const res=(o,u)=>{const f=(o&&u)?(o.calibrated>=u.calibrated?o:u):(o||u);if(!f||!f.result||f.result==='pending')return '<span class="muted">—</span>';
+    if(f.result==='void')return '<span class="muted small">anulada</span>';
+    return `<span class="${f.result==='win'?'ok':'ko'}">${f.actual!=null?f.actual:''} ${f.result==='win'?'✓':'✗'}</span>`};
   const rows=[];
   S.games.forEach(g=>{
     const P=g.predictions.filter(p=>p.market==='player_points');if(!P.length)return;
     const pr=(g.context&&g.context.props)||{};
-    rows.push(`<tr class="gh"><td colspan="6">${badge(g.away)}${esc(g.away)} @ ${badge(g.home)}${esc(g.home)} <span class="small muted">· ${esc(time(g.start_time))}</span></td></tr>`);
+    rows.push(`<tr class="gh"><td colspan="7">${badge(g.away)}${esc(g.away)} @ ${badge(g.home)}${esc(g.home)} <span class="small muted">· ${g.status==='post'?`final ${esc(g.away_score)}–${esc(g.home_score)}`:esc(time(g.start_time))}</span></td></tr>`);
     [...new Set(P.map(p=>p.player))].map(pl=>({pl,o:P.find(p=>p.player===pl&&p.selection==='Over'),u:P.find(p=>p.player===pl&&p.selection==='Under'),j:pr['player_points|'+pl]||{}}))
       .sort((a,b)=>Math.max(b.o?.calibrated||0,b.u?.calibrated||0)-Math.max(a.o?.calibrated||0,a.u?.calibrated||0))
-      .forEach(r=>rows.push(`<tr><td>${r.j.team?badge(r.j.team):''}${esc(r.pl)}${r.j.abs_min>=20?` <span class="small muted" title="minutos de compañeros regulares que no juegan">+${Math.round(r.j.abs_min)} min libres</span>`:''}</td><td class="r num" style="font-size:20px">${(r.o||r.u).line}</td><td class="r">${r.j.mean!=null?r.j.mean.toFixed(1):'—'}</td><td class="r hide-s muted">${r.j.avg!=null?r.j.avg.toFixed(1):'—'}</td><td>${pc(r.o)}</td><td>${pc(r.u)}</td></tr>`));
+      .forEach(r=>rows.push(`<tr><td>${r.j.team?badge(r.j.team):''}${esc(r.pl)}${r.j.abs_min>=20?` <span class="small muted" title="minutos de compañeros regulares que no juegan">+${Math.round(r.j.abs_min)} min libres</span>`:''}</td><td class="r num" style="font-size:20px">${(r.o||r.u).line}</td><td class="r">${r.j.mean!=null?r.j.mean.toFixed(1):'—'}</td><td class="r hide-s muted">${r.j.avg!=null?r.j.avg.toFixed(1):'—'}</td><td>${pc(r.o,r.o&&(!r.u||r.o.calibrated>=r.u.calibrated))}</td><td>${pc(r.u,r.u&&(!r.o||r.u.calibrated>r.o.calibrated))}</td><td class="r">${res(r.o,r.u)}</td></tr>`));
   });
-  $('#props').innerHTML=rows.join('')||'<tr><td colspan="6" class="muted">Aún no hay props para este día. Con el plan gratis se consultan solo los puntos de hasta 5 partidos (los más parejos), en las 5 horas previas a cada uno.</td></tr>';
+  $('#props').innerHTML=rows.join('')||'<tr><td colspan="7" class="muted">Aún no hay props para este día. Con el plan gratis se consultan solo los puntos de hasta 5 partidos (los más parejos), en las 5 horas previas a cada uno.</td></tr>';
+  const R=S.props_record||[],sum=a=>a.reduce((x,r)=>[x[0]+r.w,x[1]+r.l],[0,0]);
+  const all=sum(R),wk=sum(R.slice(-7)),pc2=([w,l])=>w+l?(w/(w+l)*100).toFixed(1)+' %':'—';
+  $('#propsrec').innerHTML=all[0]+all[1]?`<div class="prec"><div>Lado favorecido, histórico<b>${all[0]}–${all[1]} · ${pc2(all)}</b></div><div>Últimos 7 días con props<b>${wk[0]}–${wk[1]} · ${pc2(wk)}</b></div><div>Para ganar dinero a momio ~1.91 hace falta<b>52.4 %</b></div></div><div class="small muted" style="margin-top:6px">Se cuenta solo el lado que el modelo favorece en cada jugador (marcado con recuadro); la columna Real muestra los puntos que anotó.</div>`:'';
   $('#propsnote').textContent='Proyección = producción por minuto (memoria larga) × minutos esperados, ajustada por la defensa del rival y por los minutos que dejan libres los compañeros lesionados. La probabilidad combina esa proyección con el momio sin margen. Los props no entran a la escalera: varían más que los mercados de partido.';
 }
 
